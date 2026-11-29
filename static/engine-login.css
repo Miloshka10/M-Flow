@@ -1,10 +1,10 @@
 #engine-entry {
-  --paper:#f3f1e7; --ink:#27312a; --edge:#a1a696; --field:#fffdf5; --accent:#345d49;
+  --paper:#fff; --ink:#27312a; --edge:#a1a696; --field:#fffdf5; --accent:#345d49;
   display:flex; flex-direction:column; justify-content:flex-start; align-items:center;
   min-height:100svh; padding:22px clamp(16px,4vw,70px); gap:0; color:var(--ink); background:var(--paper);
 }
 html[data-theme="dark"] #engine-entry {
-  --paper:#252c28; --ink:#f1efdf; --edge:#7e897c; --field:#303933; --accent:#bbd1b7;
+  --paper:#000; --ink:#f1efdf; --edge:#7e897c; --field:#303933; --accent:#bbd1b7;
 }
 #engine-entry :is(.engine-layout,.access-topbar,.auth-page-footer) { width:min(1140px,100%); margin-inline:auto }
 #engine-entry .access-topbar {padding:0 0 11px; min-height:44px; border-bottom:1px solid var(--edge)}
