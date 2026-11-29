@@ -52,7 +52,8 @@ def login(page, url, username):
     page.goto(url)
     page.get_by_label('Логин', exact=True).fill(username)
     page.get_by_label('Пароль', exact=True).fill('browser-smoke-password')
-    page.get_by_role('button', name='Войти', exact=True).click()
+    page.get_by_role('slider', name='Ключ зажигания, Enter для входа').press('Enter')
+    page.wait_for_url(url.removesuffix('/login') + ('' if urlsplit(url).path.startswith('/teacher') else '/'))
 
 
 def submit_stage(page, result, presentation=False):
