@@ -1,0 +1,39 @@
+<div class="auth-page engine-entry auth-role-{{ role }}" id="engine-entry">
+  {{ header|safe }}
+  <main class="engine-layout">
+    <section class="engine-bench" aria-labelledby="engine-title">
+      <h1 id="engine-title">Путь <i>проекта</i></h1>
+      <canvas id="engine-model" aria-label="Рядный трёхцилиндровый двигатель в разрезе"></canvas>
+      <div class="engine-panel" role="group" aria-label="Пульт двигателя" hidden>
+        <svg id="tach" class="instrument" role="meter" aria-label="Обороты двигателя в минуту" aria-valuemin="0" aria-valuemax="6000" aria-valuenow="0" viewBox="0 0 130 116">
+<defs><linearGradient id="rim" x2=".86" y2="1"><stop stop-color="#dad3af"/><stop offset=".45" stop-color="#8a795b"/><stop offset="1" stop-color="#c3b98d"/></linearGradient></defs>
+<circle cx="65" cy="60" r="50" fill="#202a24"/><circle cx="65" cy="58" r="49" fill="url(#rim)"/><circle cx="65" cy="58" r="45" fill="#55594e"/><circle cx="65" cy="58" r="43" fill="#e3deca"/>
+<path d="M35.12 83.07 L40.49 78.57" stroke="#484b42" stroke-width="1.6"/><text x="45.08" y="77.71" text-anchor="middle" font-size="9" font-weight="650" fill="#333b33">0</text><path d="M31.69 78.28 L33.82 76.98" stroke="#484b42" stroke-width="0.85"/><path d="M29.01 73.03 L31.32 72.07" stroke="#484b42" stroke-width="0.85"/><path d="M27.16 67.43 L29.58 66.83" stroke="#484b42" stroke-width="0.85"/><path d="M26.17 61.63 L28.66 61.39" stroke="#484b42" stroke-width="0.85"/><path d="M26.07 55.73 L33.05 56.14" stroke="#484b42" stroke-width="1.6"/><text x="39.04" y="59.49" text-anchor="middle" font-size="9" font-weight="650" fill="#333b33">1</text><path d="M26.85 49.89 L29.30 50.41" stroke="#484b42" stroke-width="0.85"/><path d="M28.51 44.24 L30.85 45.12" stroke="#484b42" stroke-width="0.85"/><path d="M31.00 38.89 L33.18 40.12" stroke="#484b42" stroke-width="0.85"/><path d="M34.27 33.99 L36.24 35.53" stroke="#484b42" stroke-width="0.85"/><path d="M38.24 29.63 L43.04 34.72" stroke="#484b42" stroke-width="1.6"/><text x="47.16" y="42.09" text-anchor="middle" font-size="9" font-weight="650" fill="#333b33">2</text><path d="M42.82 25.92 L44.24 27.98" stroke="#484b42" stroke-width="0.85"/><path d="M47.90 22.95 L49.00 25.19" stroke="#484b42" stroke-width="0.85"/><path d="M53.38 20.77 L54.13 23.16" stroke="#484b42" stroke-width="0.85"/><path d="M59.12 19.45 L59.50 21.92" stroke="#484b42" stroke-width="0.85"/><path d="M65.00 19.00 L65.00 26.00" stroke="#484b42" stroke-width="1.6"/><text x="65.00" y="35.00" text-anchor="middle" font-size="9" font-weight="650" fill="#333b33">3</text><path d="M70.88 19.45 L70.50 21.92" stroke="#484b42" stroke-width="0.85"/><path d="M76.62 20.77 L75.87 23.16" stroke="#484b42" stroke-width="0.85"/><path d="M82.10 22.95 L81.00 25.19" stroke="#484b42" stroke-width="0.85"/><path d="M87.18 25.92 L85.76 27.98" stroke="#484b42" stroke-width="0.85"/><path d="M91.76 29.63 L86.96 34.72" stroke="#484b42" stroke-width="1.6"/><text x="82.84" y="42.09" text-anchor="middle" font-size="9" font-weight="650" fill="#333b33">4</text><path d="M95.73 33.99 L93.76 35.53" stroke="#484b42" stroke-width="0.85"/><path d="M99.00 38.89 L96.82 40.12" stroke="#484b42" stroke-width="0.85"/><path d="M101.49 44.24 L99.15 45.12" stroke="#484b42" stroke-width="0.85"/><path d="M103.15 49.89 L100.70 50.41" stroke="#484b42" stroke-width="0.85"/><path d="M103.93 55.73 L96.95 56.14" stroke="#484b42" stroke-width="1.6"/><text x="90.96" y="59.49" text-anchor="middle" font-size="9" font-weight="650" fill="#333b33">5</text><path d="M103.83 61.63 L101.34 61.39" stroke="#ad5448" stroke-width="0.85"/><path d="M102.84 67.43 L100.42 66.83" stroke="#ad5448" stroke-width="0.85"/><path d="M100.99 73.03 L98.68 72.07" stroke="#ad5448" stroke-width="0.85"/><path d="M98.31 78.28 L96.18 76.98" stroke="#ad5448" stroke-width="0.85"/><path d="M94.88 83.07 L89.51 78.57" stroke="#ad5448" stroke-width="1.6"/><text x="84.92" y="77.71" text-anchor="middle" font-size="9" font-weight="650" fill="#333b33">6</text><path d="M102.52 70.43 A39.5 39.5 0 0 1 95.26 83.39" fill="none" stroke="#a74b3f" stroke-width="3"/>
+<text x="65" y="85" text-anchor="middle" font-size="6.5" fill="#46483f">×1000 об/мин</text>
+<g id="tachNeedle" transform="rotate(-130 65 58)"><path d="M63.7 67 L64.4 25 L65.1 20 L66.4 67Z" fill="#913f30"/></g><circle cx="65" cy="58" r="4.4" fill="#655c45"/><circle cx="65" cy="57.5" r="2" fill="#b6a481"/></svg>
+        <div class="pedalbay"><button type="button" class="pedal brake" id="brake">Тормоз</button>
+        <button type="button" class="pedal" id="gas">Газ</button></div>
+        <button type="button" class="sound" id="sound" aria-pressed="true">Звук вкл</button>
+      </div>
+    </section>
+    <section class="engine-account" aria-labelledby="entry-heading">
+      <h2 id="entry-heading">Вход</h2>
+      <nav class="auth-role-switch" aria-label="Выбор роли">
+        {% for key, url, label in [('student','/login','Я ученик'),('teacher','/teacher/login','Я учитель')] %}
+        <a href="{{ url }}"{% if key == role %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      {{ form|safe }}
+      <div class="engine-ignition" hidden><svg id="lock" class="lock" viewBox="-12 0 212 147" tabindex="0" role="slider" aria-label="Ключ зажигания, Enter для входа" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" aria-valuetext="Выкл">
+<defs><linearGradient id="metal" x2=".8" y2="1"><stop stop-color="#fff7d1"/><stop offset=".28" stop-color="#888e86"/><stop offset=".55" stop-color="#d6d8cb"/><stop offset=".8" stop-color="#777e75"/><stop offset="1" stop-color="#c8cbbd"/></linearGradient></defs>
+<g text-anchor="middle"><text x="13" y="67">Выкл</text><text x="45" y="24">Питание</text><text x="135" y="24">Зажигание</text><text x="172" y="67">Стартер</text></g>
+<circle cx="90" cy="83" r="44" fill="#323933"/><circle cx="90" cy="83" r="39" fill="url(#metal)"/><circle cx="90" cy="83" r="31" fill="#4f5750"/><circle cx="90" cy="83" r="28" fill="url(#metal)"/>
+<g class="detents" stroke="#384b40" stroke-width="3"><path d="M42 71l6 2M64 40l3 5M114 40l-3 5M138 71l-6 2"/></g>
+<g id="key" class="key"><path fill="#cebb82" stroke="#6a6553" d="M86 89V51h8v7l-3 3 3 4v24z"/><path fill="#28322c" stroke="#657265" stroke-width="2" d="M78 92q0-9 12-9t12 9l4 28q0 7-16 7t-16-7z"/><path stroke="#879084" stroke-width="2" d="M83 116h14"/></g></svg>
+        <span id="hint" role="status"></span>
+      </div>
+      <p class="auth-footer"><a href="{{ prefix }}/register">Зарегистрироваться</a></p>
+    </section>
+  </main>
+  {{ footer|safe }}
+</div>

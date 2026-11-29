@@ -53,6 +53,7 @@ jobs:
           node tests/test_motion.cjs
           node tests/test_preferences.cjs
           node tests/test_auth_ui.cjs
+          node tests/test_engine_motion.mjs
           node tests/test_account_mail.cjs
           node tests/test_form_guard.cjs
           node tests/test_linear_orbit.mjs

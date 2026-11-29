@@ -1,0 +1,58 @@
+#engine-entry {
+  --paper:#f3f1e7; --ink:#27312a; --edge:#a1a696; --field:#fffdf5; --accent:#345d49;
+  display:flex; flex-direction:column; justify-content:flex-start; align-items:center;
+  min-height:100svh; padding:22px clamp(16px,4vw,70px); gap:0; color:var(--ink); background:var(--paper);
+}
+html[data-theme="dark"] #engine-entry {
+  --paper:#252c28; --ink:#f1efdf; --edge:#7e897c; --field:#303933; --accent:#bbd1b7;
+}
+#engine-entry :is(.engine-layout,.access-topbar,.auth-page-footer) { width:min(1140px,100%); margin-inline:auto }
+#engine-entry .access-topbar {padding:0 0 11px; min-height:44px; border-bottom:1px solid var(--edge)}
+#engine-entry .engine-layout {display:grid; grid-template-columns:minmax(0,1.68fr) minmax(285px,1fr); gap:clamp(28px,5vw,74px); align-items:start; margin-block:clamp(22px,4vh,45px)}
+#engine-entry :is(.engine-account,.engine-bench){min-width:0}
+#engine-entry :is(h1,h2){margin:0 0 12px; color:var(--ink); font-size:clamp(39px,5.6vw,74px); line-height:1; font-weight:670; letter-spacing:-.064em}
+#engine-entry h1 i {font-family:Georgia,serif;font-weight:400}
+#engine-entry #engine-model {display:block;width:100%;height:clamp(238px,28vw,365px);cursor:grab;touch-action:pan-y pinch-zoom}
+#engine-entry #engine-model:active {cursor:grabbing}
+#engine-entry:not(.engine-enhanced) #engine-model {display:none}
+#engine-entry .engine-panel {display:flex;justify-content:center;align-items:center;gap:clamp(14px,4vw,52px);padding:8px 18px;border:1px solid #788074;border-bottom:4px solid #253229;border-radius:9px;background:#354239;color:#efeede}
+#engine-entry .instrument {display:block;width:106px;height:92px}
+#engine-entry .pedalbay {display:flex;align-items:flex-end;gap:12px;padding-top:12px}
+#engine-entry .pedal {position:relative;width:45px;height:54px;min-height:44px;padding:0;touch-action:none;user-select:none;border:2px solid #74786b;border-radius:5px;background:repeating-linear-gradient(0deg,#353a33 0 4px,#565c51 4px 6px,#30352e 6px 8px);color:white;font-size:11px;font-weight:650;text-shadow:0 1px 2px black;box-shadow:0 3px 0 #20271f}
+#engine-entry .pedal.brake {width:57px;height:44px}
+#engine-entry .pedal::before {content:"";position:absolute;bottom:100%;left:calc(50% - 5px);width:10px;height:10px;background:#939486;border:1px solid #41483e;border-radius:3px 3px 0 0}
+#engine-entry .pedal[data-down=true] {transform:translateY(3px)}
+#engine-entry .sound {min-height:44px;color:#f4f1df;border:1px solid #a1ac99;border-radius:5px;background:transparent;font-size:13px;padding:6px 10px}
+#engine-entry .auth-role-switch {margin:16px 0 20px}
+#engine-entry .access-form{gap:12px}
+#engine-entry .access-form input:not([type=hidden]){background:var(--field);color:var(--ink);border:1px solid var(--edge);font-size:16px;min-height:48px}
+#engine-entry :is(.auth-label-row a,.auth-footer a) {color:var(--accent)}
+#engine-entry #engine-error {font-size:14px;color:var(--mf-danger)}
+#engine-error:empty {display:none}
+#engine-entry.engine-enhanced .auth-submit {display:none}
+#engine-entry .engine-ignition {display:flex;align-items:center;gap:12px;min-height:104px;margin-top:9px}
+#engine-entry .lock {width:169px; height:116px; cursor:grab; touch-action:none;user-select:none}
+#engine-entry .lock text {font:700 13px "Segoe UI",sans-serif;fill:var(--ink)}
+#engine-entry .detents {stroke:var(--ink)}
+#engine-entry .key {transform-origin:90px 83px;transition:transform 160ms ease-out}
+#engine-entry.key-ready .key {filter:drop-shadow(0 0 3px #b08a51)}
+#engine-entry #hint {font-size:14px;color:var(--ink)}
+#engine-entry .auth-footer{justify-content:flex-start;margin-top:2px}
+#engine-entry .auth-page-footer {border-top:1px solid var(--edge);min-height:48px}
+#engine-entry :focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+#engine-entry .engine-panel :focus-visible {outline-color:#f1dd9f}
+@media(max-width:720px){
+  #engine-entry {padding:14px 16px}
+  #engine-entry .engine-layout {grid-template-columns:1fr;gap:21px;margin-block:16px;max-width:465px}
+  #engine-entry :is(h1,h2) {font-size:38px;margin-bottom:5px}
+  #engine-entry #engine-model {height:clamp(155px,44vw,208px)}
+  #engine-entry .engine-panel {gap:15px;padding:4px 8px}
+  #engine-entry .instrument {width:72px;height:66px}
+  #engine-entry .pedalbay {gap:8px;padding-top:6px}
+  #engine-entry .pedal {height:47px}
+  #engine-entry .auth-role-switch {margin:10px 0 12px}
+  #engine-entry .engine-ignition {min-height:94px;margin-top:3px}
+  #engine-entry .lock {height:100px;width:144px}
+}
+@media(prefers-reduced-motion:reduce){#engine-entry .key{transition:none}}
+@media(forced-colors:active){#engine-entry :focus-visible{outline:3px solid Highlight}#engine-entry .lock text{fill:CanvasText}}

@@ -9,7 +9,8 @@ from flask import (
     get_flashed_messages,
     g,
     has_request_context,
-    send_file
+    send_file,
+    render_template
 )
 import os
 import mimetypes
@@ -203,6 +204,9 @@ def render_page(html, title=None):
     auth_assets = ('<link rel="stylesheet" href="/static/auth.css?v=20261123-login-orbits">'
                    f'<script src="/static/auth.js?v={APPEARANCE_VERSION}" defer></script>'
                    if 'class="auth-page ' in html else '')
+    if 'id="engine-entry"' in html:
+        auth_assets += ('<link rel="stylesheet" href="/static/engine-login.css?v=1">'
+                        '<script type="module" src="/static/engine-login.js?v=1"></script>')
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
     dashboard_script = '<script src="/static/dashboard.js?v=20261106-work" defer></script>' if 'id="project-create"' in html else ''
     guard_script = '<script src="/static/form-guard.js?v=20261029" defer></script>' if ' data-guard-draft ' in html else ''
@@ -1102,6 +1106,7 @@ def render_auth_page(mode, error=None, role="student", field=None):
             <input id="auth-username" name="username" value="{username}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"{field_attributes('username')} required>
             {field_error('username')}</div>
             {password_control('password', 'current-password')}
+            <div id="engine-error">{error_html}</div>
         """
         submit_label = "Попробовать снова" if error else "Войти"
     else:
@@ -1126,14 +1131,15 @@ def render_auth_page(mode, error=None, role="student", field=None):
     if is_teacher and not is_login and not teacher_registration_code():
         auth_form = '<p class="auth-intro">Регистрация учителей пока закрыта. Для получения доступа обратитесь к организатору M-Flow. Если аккаунт уже есть, войдите в него.</p>'
 
-    orbit = ('<canvas class="auth-orbits" data-access-orbit aria-hidden="true"></canvas>'
-             '<script type="module" src="/static/access-orbit.js?v=20261123-login-orbits"></script>'
-             if is_login else '')
+    if is_login:
+        html = render_template('engine_login.html', role=role, prefix=prefix, form=auth_form,
+                               header=access_header(f'{prefix}/login', show_theme=False),
+                               footer=access_footer())
+        return render_page(html, title="Вход — M-Flow")
     return render_page(
         f"""
         <div class="auth-page access-page auth-role-{role} auth-mode-{mode}">
             {access_header(f'{prefix}/login', show_theme=False)}
-            {orbit}
             <div class="auth-card">
                 <main class="auth-form-side">
                     <div class="auth-form-inner">
@@ -1148,7 +1154,7 @@ def render_auth_page(mode, error=None, role="student", field=None):
                     </div>
                 </main>
             </div>
-            {access_footer(orbit=is_login)}
+            {access_footer()}
         </div>
         """, title="Вход — M-Flow" if is_login else "Регистрация — M-Flow"
     )
