@@ -205,8 +205,8 @@ def render_page(html, title=None):
                    f'<script src="/static/auth.js?v={APPEARANCE_VERSION}" defer></script>'
                    if 'class="auth-page ' in html else '')
     if 'id="engine-entry"' in html:
-        auth_assets += ('<link rel="stylesheet" href="/static/engine-login.css?v=1">'
-                        '<script type="module" src="/static/engine-login.js?v=1"></script>')
+        auth_assets += ('<link rel="stylesheet" href="/static/engine-login.css?v=2">'
+                        '<script type="module" src="/static/engine-login.js?v=2"></script>')
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
     dashboard_script = '<script src="/static/dashboard.js?v=20261106-work" defer></script>' if 'id="project-create"' in html else ''
     guard_script = '<script src="/static/form-guard.js?v=20261029" defer></script>' if ' data-guard-draft ' in html else ''

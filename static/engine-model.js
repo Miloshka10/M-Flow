@@ -284,7 +284,7 @@ for(const z of [27,36])shaft(frame,[-34,-8,z],X,4,1.2,brass,6);
 pipe(frame,[[42,-12,13],[44,0,17],[46,16,19],[45,24,19]],.75,brass);
 lathe(frame,[45,27,18.3],Z,[[0,2.5],[0,3.7],[1.5,3.7],[1.5,2.5],[0,2.5]],brass,24);
 for(const x of [-44,44])for(const y of [-7,40])shaft(frame,[x,y,16],Z,1.6,1.55,steel,6);
-let width=0,height=0,scale=1;
+let width=0,height=0,scale=1,section=false;
 let yaw=.49,pitch=.21;
 function camera(x,y,z){
  const depth=x*Math.sin(yaw)+z*Math.cos(yaw);
@@ -307,7 +307,8 @@ function render(time){
  const shadow=ctx.createRadialGradient(0,0,.06,0,0,1);
  shadow.addColorStop(0,'#20271e79');shadow.addColorStop(.64,'#3841373c');shadow.addColorStop(1,'#464b3800');
  ctx.fillStyle=shadow;ctx.fillRect(-1,-1,2,2);ctx.restore();
- if(!studio||!studio.begin(canvas.width,canvas.height,width,height,scale,mid,baseline)){
+ section=!studio||!studio.begin(canvas.width,canvas.height,width,height,scale,mid,baseline);
+ if(section){
    drawSection(mid,baseline,shake);return;
  }
  for(let i=0;i<objects.length;i++){
@@ -557,6 +558,23 @@ function drawSection(mid,base,shake){
 
 
 return {
+ // Select the nearest projected control point within a detail-sized touch target.
+ pick(px,py){
+   const parts=[[-43,-8,32],...cylinders.map(c=>[c.x,objects[c.piston]()[1],8]),[-57,14,23]];
+   let selected=-1,nearest=Infinity;
+   parts.forEach(([x,y,z],i)=>{
+     let point;
+     if(section){
+       if(i===4){x=-53;y=17}
+       point=[Math.cos((yaw-.49)*.65)*(x+(yaw-.49)*.16*y),-(y+(pitch-.21)*.55*x)];
+     }else point=camera(x,y,z);
+     const distance=Math.hypot(px-width*.5-point[0]*scale,py-height*.685-point[1]*scale);
+     if(distance<Math.max(14,scale*(i===0?10:14)) && distance<nearest){
+       selected=i;nearest=distance;
+     }
+   });
+   return selected;
+ },
  resize(){
    width=canvas.clientWidth;height=canvas.clientHeight;
    const dpr=Math.min(devicePixelRatio||1,weak?1:1.5);

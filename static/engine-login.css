@@ -56,3 +56,17 @@ html[data-theme="dark"] #engine-entry {
 }
 @media(prefers-reduced-motion:reduce){#engine-entry .key{transition:none}}
 @media(forced-colors:active){#engine-entry :focus-visible{outline:3px solid Highlight}#engine-entry .lock text{fill:CanvasText}}
+#engine-entry.power-on #power-lamp {fill:#e9a23c;stroke:#8b5810;filter:drop-shadow(0 0 2px #efab42)}
+.engine-inspector {position:relative}
+#part-caption {position:absolute;bottom:2px;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;background:var(--ink);color:var(--paper);border-radius:4px;padding:3px 8px;font-size:13px}
+@media(max-width:480px){
+  #engine-entry {padding-top:8px}
+  #engine-entry .engine-layout {margin-block:10px;gap:12px}
+  #engine-entry #engine-model {height:clamp(124px,34vw,150px)}
+  #engine-entry .engine-panel {padding:2px 8px}
+  #engine-entry .instrument {height:56px}
+  #engine-entry .auth-role-switch {margin:8px 0}
+  #engine-entry .access-form {gap:8px}
+  #engine-entry .engine-ignition {margin-top:0;min-height:84px}
+  #engine-entry .lock {height:84px;width:144px}
+}
