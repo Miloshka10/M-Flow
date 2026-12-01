@@ -53,8 +53,13 @@ let model=null, frame=0,last=0,gas=false,brake=false,needle=0,sweep=-Infinity;
 let drag=null,turnDrag=null,busy=false,destination='',skip=false,sequence=0,transition=0,animationDeadline=0;
 const names=['Выкл','Питание','Зажигание','Стартер'],angles=[-75,-30,30,75];
 const filled=()=>Boolean(user.value.trim()&&pass.value);
+let wasFilled=false;
 function refresh(){
- const ready=filled()&&!busy;
+ const complete=filled();
+ root.classList.toggle("power-on",Boolean(user.value.trim()));
+ if(complete&&!wasFilled&&!busy&&!still()){sweep=performance.now();wake()}
+ wasFilled=complete;
+ const ready=complete&&!busy&&!errorBox.textContent.trim();
  root.classList.toggle('key-ready',ready);
  $('hint').textContent=busy?(state==='starter'?'Стартер':'Входим…'):ready?'Поверни ключ':'';
 }
@@ -159,24 +164,50 @@ lock.onkeydown=e=>{
  e.preventDefault();
  if(!e.repeat)turn(['Enter',' '].includes(e.key)?3:position+(['ArrowLeft','ArrowDown'].includes(e.key)?-1:1));
 };
+const parts=['Выбор темы','Работа над проектом — 1','Работа над проектом — 2','Работа над проектом — 3','Документация'];
+const caption=$('part-caption');
+let selected=-1;
+function describe(index){
+ if(index===selected)return;
+ selected=index;caption.hidden=index<0;caption.textContent=parts[index]||'';
+}
+function pickPart(e){
+ const rect=canvas.getBoundingClientRect();
+ return model?.pick(e.clientX-rect.left,e.clientY-rect.top)??-1;
+}
+canvas.onkeydown=e=>{
+ if(e.key==='Escape'){describe(-1);return}
+ if(!['ArrowLeft','ArrowRight','Enter',' '].includes(e.key))return;
+ e.preventDefault();
+ describe(selected<0?0:(selected+(e.key==='ArrowLeft'?-1:1)+parts.length)%parts.length);
+};
+canvas.onblur=()=>describe(-1);
+document.addEventListener('pointerdown',e=>{if(e.target!==canvas)describe(-1)},true);
 canvas.onpointerdown=e=>{
- if(e.button!==0||!e.isPrimary||still()||!model)return;
+ if(e.button!==0||!e.isPrimary||!model)return;
  drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:view.x,startY:view.y,active:false};
 };
 canvas.onpointermove=e=>{
- if(!drag||drag.id!==e.pointerId)return;
+ if(!drag){if(e.pointerType==='mouse')describe(pickPart(e));return}
+ if(drag.id!==e.pointerId)return;
  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
  if(!drag.active){
    if(Math.max(Math.abs(dx),Math.abs(dy))<5)return;
+   describe(-1);
    if(e.pointerType==='touch'&&Math.abs(dy)>Math.abs(dx)){drag=null;return}
    drag.active=true;canvas.setPointerCapture(e.pointerId);
  }
+ if(still())return;
  view.x=Math.max(-.70,Math.min(.70,drag.startX+dx*.006));
  view.y=Math.max(-.16,Math.min(.16,drag.startY+dy*.003));wake();
 };
 function releaseView(){drag=null;wake()}
-canvas.onpointercancel=canvas.onlostpointercapture=canvas.onpointerup=releaseView;
-canvas.onpointerleave=()=>{if(!drag?.active)releaseView()};
+canvas.onpointerup=e=>{
+ if(drag?.id===e.pointerId&&!drag.active)describe(pickPart(e));
+ releaseView();
+};
+canvas.onpointercancel=canvas.onlostpointercapture=releaseView;
+canvas.onpointerleave=e=>{if(!drag?.active){releaseView();if(e.pointerType==='mouse')describe(-1)}};
 function navigate(){
  if(!destination)return;
  save('visited','yes');location.assign(destination);
@@ -201,7 +232,7 @@ function resetPending(){
 }
 function failure(message){
  resetPending();showPosition(2);motor.rpm=Math.max(motor.rpm,210);setState('stall');
- errorBox.textContent=message;errorBox.setAttribute('role','alert');
+ errorBox.textContent=message;errorBox.setAttribute('role','alert');refresh();
  pass.setAttribute('aria-describedby','engine-error');pass.setAttribute('aria-invalid','true');
  pass.focus();pass.select();
  transition=setTimeout(()=>{if(state==='stall')setState('off')},350);
@@ -254,7 +285,10 @@ soundButton();showPosition(0);refresh();
 root.querySelector('.engine-ignition').hidden=false;
 root.querySelector('.engine-panel').hidden=false;
 root.classList.add('engine-enhanced');
-import('./engine-model.js?v=1').then(({createEngine})=>{
+import('./engine-model.js?v=2').then(({createEngine})=>{
  model=createEngine(canvas,weak);
+ canvas.tabIndex=0;
+ canvas.setAttribute('aria-label','Детали двигателя и этапы проекта. Выбор стрелками влево и вправо.');
+ canvas.setAttribute('aria-describedby','part-caption');
  new ResizeObserver(redraw).observe(canvas);redraw();
 }).catch(()=>{canvas.hidden=true});
