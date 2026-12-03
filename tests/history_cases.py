@@ -24,8 +24,15 @@ class WorkHistoryCases:
         resolve = dict(action='resolve', note=note)
         self.assertEqual(self.post(url + '/notes', data=resolve).status_code, 400)
         self.history_stage(user=1, project=2, revision=1, action='return', teacher_comment='Revise')
-        self.history_stage(project=2, revision=2, result='Second', attachments=[(BytesIO(b'Revised'), 'second.txt')])
+        self.history_stage(project=2, revision=2, result='Second, without files')
         self.assertIn(target, self.client.get('/notifications').text)
+        self.sign_in(1)
+        center = '/teacher/review?work=stage-2-1'
+        page = self.client.get(center).text
+        self.assertIn('Открытые замечания к файлам · 1', page)
+        self.assertIn(target, page)
+        self.history_stage(user=1, project=2, revision=3, action='return', teacher_comment='Attach revision')
+        self.history_stage(project=2, revision=4, result='Third', attachments=[(BytesIO(b'Revised'), 'second.txt')])
         self.sign_in(1)
         history = self.client.get(project + '/history').text
         newer = re.search(r'href="(/project/2/attachments/[0-9]+)">second.txt', history)[1]
@@ -33,6 +40,7 @@ class WorkHistoryCases:
         self.assertEqual(self.post(newer + '/notes', data=form).status_code, 400)
         for _ in range(2):
             self.assertEqual(self.post(newer + '/notes', data=resolve).status_code, 302)
+        self.assertNotIn('Открытые замечания к файлам', self.client.get(center).text)
         with closing(self.module.get_db()) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM material_notes').fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM notifications WHERE event_key LIKE 'stage:material:%'").fetchone()[0], 2)
