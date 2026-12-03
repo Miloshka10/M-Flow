@@ -7,6 +7,36 @@ from submission_attachments import FILE_SIZE
 
 
 class WorkHistoryCases:
+    def test_file_note_permissions_retries_and_resolution_in_new_attempt(self):
+        project = '/project/2'
+        self.history_stage(project=2, result='First', attachments=[(BytesIO(b'Original'), 'first.txt')])
+        self.sign_in(1)
+        history = self.client.get(project + '/history').text
+        url = re.search(r'href="(/project/2/attachments/[0-9]+)">first.txt', history)[1]
+        ticket = re.search(r'name="ticket" value="([^"]+)', self.client.get(url + '/preview').text)[1]
+        form = dict(ticket=ticket, message='Specify units', location='Axis')
+        self.assertEqual(self.client.post(url + '/notes', data=form).status_code, 400)
+        for user, status in ((3, 403), (2, 404), (1, 302)):
+            self.sign_in(user)
+            self.assertEqual(self.post(url + '/notes', data=form).status_code, status)
+        target = self.post(url + '/notes', data=form).location
+        note = target.split('#note-')[1]
+        resolve = dict(action='resolve', note=note)
+        self.assertEqual(self.post(url + '/notes', data=resolve).status_code, 400)
+        self.history_stage(user=1, project=2, revision=1, action='return', teacher_comment='Revise')
+        self.history_stage(project=2, revision=2, result='Second', attachments=[(BytesIO(b'Revised'), 'second.txt')])
+        self.assertIn(target, self.client.get('/notifications').text)
+        self.sign_in(1)
+        history = self.client.get(project + '/history').text
+        newer = re.search(r'href="(/project/2/attachments/[0-9]+)">second.txt', history)[1]
+        self.assertIn('Specify units', self.client.get(newer + '/preview').text)
+        self.assertEqual(self.post(newer + '/notes', data=form).status_code, 400)
+        for _ in range(2):
+            self.assertEqual(self.post(newer + '/notes', data=resolve).status_code, 302)
+        with closing(self.module.get_db()) as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM material_notes').fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM notifications WHERE event_key LIKE 'stage:material:%'").fetchone()[0], 2)
+
     def history_rows(self, project=1):
         with closing(self.module.get_db()) as conn:
             return [dict(row) for row in conn.execute('SELECT * FROM work_history WHERE project_id=? ORDER BY id', (project,))]
@@ -26,6 +56,12 @@ class WorkHistoryCases:
         center = '/teacher/review?work=stage-2-1'
         first_page = self.client.get(center).text
         first = re.search(r'href="(/project/2/attachments/[0-9]+)">Отчёт.html', first_page)[1]
+        preview = first + '/preview'
+        self.assertIn(preview, first_page)
+        viewed = self.client.get(preview)
+        self.assertEqual(viewed.status_code, 200)
+        self.assertIn('&lt;script&gt;example&lt;/script&gt;', viewed.text)
+        self.assertIn('no-store', viewed.headers['Cache-Control'])
         response = self.client.get(first)
         self.assertEqual(response.data, initial)
         self.assertEqual(response.mimetype, 'application/octet-stream')
@@ -33,6 +69,7 @@ class WorkHistoryCases:
         self.assertIn('no-store', response.headers['Cache-Control'])
         self.assertEqual(response.headers['X-Content-Type-Options'], 'nosniff')
         self.assertEqual(self.client.get(first.replace('/project/2/', '/project/1/')).status_code, 404)
+        self.assertEqual(self.client.get(preview.replace('/project/2/', '/project/1/')).status_code, 404)
         self.assertEqual(self.center_decide('stage-2-1', action='return', comment='Add evidence').status_code, 302)
         self.assertEqual(self.history_stage(project=2, revision=2, result='Second version', attachments=[
             (BytesIO(revised), 'Отчёт.html'), (BytesIO(b'New material'), 'diagram.pdf'),
@@ -49,11 +86,24 @@ class WorkHistoryCases:
         self.assertEqual([self.client.get(path).data for path in links], [initial, revised])
         self.sign_in(2)
         self.assertEqual(self.client.get(first).status_code, 404)
+        self.assertEqual(self.client.get(preview).status_code, 404)
         with closing(self.module.get_db()) as conn:
             conn.execute('DELETE FROM project_members WHERE project_id=2 AND user_id=1')
             conn.commit()
         self.sign_in(1)
         self.assertEqual(self.client.get(first).status_code, 404)
+        self.assertEqual(self.client.get(preview).status_code, 404)
+
+    def test_owner_previews_exact_pdf_and_recovers_from_invalid_file(self):
+        from test_rich_attachment_text import text_pdf
+        self.history_stage(project=2, result='Report', attachments=[
+            (BytesIO(text_pdf('Student work')), 'paper.pdf'), (BytesIO(b'broken'), 'scan.png')])
+        history = self.client.get('/project/2/history').text
+        for name, label in [('paper.pdf', 'data:image/jpeg;base64,'), ('scan.png', 'Можно скачать оригинал')]:
+            url = re.search(r'href="(/project/2/attachments/[0-9]+)">' + re.escape(name), history)[1]
+            view = self.client.get(url + '/preview')
+            self.assertIn(label, view.text)
+            self.assertIn('Скачать оригинал', view.text)
 
     def test_submission_attachments_validation_and_rollback(self):
         def uploads(content, filename='result.bin'):

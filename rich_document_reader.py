@@ -184,6 +184,35 @@ def pdf_text(content):
         return '\n\n'.join(sections), coverage
 
 
+def visual_preview(content, kind, number):
+    from PIL import Image, ImageOps
+
+    def encode(image, pages):
+        image.thumbnail((1440, 1440))
+        if 'A' in image.getbands() or 'transparency' in image.info:
+            foreground = image.convert('RGBA')
+            image = Image.new('RGB', foreground.size, 'white')
+            image.paste(foreground, mask=foreground.getchannel('A'))
+        data = BytesIO()
+        image.convert('RGB').save(data, 'JPEG', quality=85)
+        return dict(image=b64encode(data.getvalue()).decode('ascii'), pages=pages)
+
+    if kind == 'pdf':
+        import pypdfium2 as pdfium
+        with closing(pdfium.PdfDocument(content)) as pdf:
+            if not 1 <= number <= len(pdf):
+                raise ValueError('Invalid page')
+            with closing(pdf[number - 1]) as page:
+                scale = min(2, 1440 / max(1, page.get_width(), page.get_height()))
+                with closing(page.render(scale=scale)) as bitmap:
+                    return encode(bitmap.to_pil(), len(pdf))
+    with Image.open(BytesIO(content)) as image:
+        if (number != 1 or image.format not in {'PNG', 'JPEG', 'WEBP', 'TIFF'}
+                or image.width * image.height > PIXEL_LIMIT):
+            raise ValueError('Unsupported image')
+        return encode(ImageOps.exif_transpose(image), 1)
+
+
 def main(kind):
     if os.name != 'nt':
         import resource
@@ -191,6 +220,12 @@ def main(kind):
         # Bound native decoders independently of the Flask process.
         resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
     content = sys.stdin.buffer.read(FILE_SIZE + 1)
+    if len(sys.argv) == 4 and sys.argv[2] == 'preview':
+        if not 0 < len(content) <= FILE_SIZE:
+            raise ValueError('Invalid size')
+        result = visual_preview(content, kind, int(sys.argv[3]))
+        sys.stdout.buffer.write(json.dumps(result).encode())
+        return
     text, coverage = '', 'Текст извлечь не удалось'
     if 0 < len(content) <= FILE_SIZE:
         reader = {'pdf': pdf_text, 'xlsx': spreadsheet_text}.get(kind, image_text)

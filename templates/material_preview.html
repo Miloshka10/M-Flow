@@ -1,0 +1,40 @@
+<link rel="stylesheet" href="/static/material-notes.css">
+<main class="team-page material-preview">
+  <h1>{{ file.filename }}</h1>
+  <p>Этап {{ file.number }} · Сдача №{{ file.attempt }} · <a href="{{ path }}">Скачать оригинал</a></p>
+  {{ content|safe }}
+  {% if image %}
+    <div class="material-sheet" id="material-sheet">
+      <img alt="Материал сдачи, страница {{ page }}" src="data:image/jpeg;base64,{{ image }}">
+      {% for n in notes if n.attachment_id == file.id and n.page == page and n.x is not none %}
+        <a class="material-pin" id="pin-{{ n.id }}" style="left:{{ n.x }}%;top:{{ n.y }}%" href="#note-{{ n.id }}" aria-label="Замечание {{ n.id }}">{{ loop.index }}</a>
+      {% endfor %}
+      {% if ticket %}<span class="material-pin" id="draft-pin" hidden>+</span>{% endif %}
+    </div>
+  {% endif %}
+  {% if ticket %}
+    <form method="post" action="{{ path }}/notes" class="material-note-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="ticket" value="{{ ticket }}">
+      {% if image %}<p>Нажмите на изображение, чтобы поставить метку, или опишите место ниже.</p>
+        <input type="hidden" name="x"><input type="hidden" name="y">{% endif %}
+      <label>Место в файле <input name="location" maxlength="160" placeholder="Например, график температуры"></label>
+      <label>Замечание <textarea name="message" maxlength="1200" required></textarea></label>
+      <button>Отправить замечание</button>
+    </form>
+  {% endif %}
+  {% if notes %}<section><h2>Замечания по материалам этапа</h2>
+    {% for n in notes %}
+    <article id="note-{{ n.id }}" class="material-note">
+      <strong>{{ n.username }}</strong> · Сдача №{{ n.attempt }} ·
+      <a href="/project/{{ pid }}/attachments/{{ n.attachment_id }}/preview?page={{ n.page }}#{{ 'pin' if n.x is not none else 'note' }}-{{ n.id }}">{{ n.filename }} · стр. {{ n.page }}</a>
+      {% if n.location %}<p>{{ n.location }}</p>{% endif %}<p>{{ n.message }}</p>
+      {% if n.resolved_file %}<a href="/project/{{ pid }}/attachments/{{ n.resolved_file }}/preview#note-{{ n.id }}">Исправление подтверждено</a>
+      {% elif user.role == 'teacher' and n.attempt < file.attempt %}
+      <form method="post" action="{{ path }}/notes"><input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="action" value="resolve"><input type="hidden" name="note" value="{{ n.id }}">
+        <button>Подтвердить исправление в этой версии</button></form>
+      {% endif %}
+    </article>{% endfor %}
+  </section>{% endif %}
+</main>
+<script defer src="/static/material-notes.js"></script>

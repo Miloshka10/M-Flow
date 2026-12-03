@@ -1,0 +1,10 @@
+.material-preview { min-width: 0; overflow-wrap: anywhere; }
+.material-sheet { position: relative; width: fit-content; max-width: 100%; }
+.material-sheet img { max-width: 100%; height: auto; display: block; }
+.material-sheet:has(#draft-pin) img { cursor: crosshair; }
+.material-sheet .material-pin { position: absolute; transform: translate(-50%, -50%); background: #193e86; color: white; border: 2px solid white; border-radius: 50%; min-width: 1.6em; text-align: center; box-shadow: 0 0 0 1px #193e86; }
+.material-pin:target, .material-note:target { outline: 3px solid currentColor; outline-offset: 3px; }
+.material-note-form, .material-note-form label { display: grid; gap: .5rem; }
+.material-note-form { max-width: 42rem; margin-block: 1rem; }
+.material-note { padding: .8rem; border-top: 1px solid currentColor; }
+.material-note p { white-space: pre-wrap; }
