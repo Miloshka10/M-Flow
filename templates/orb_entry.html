@@ -1,0 +1,30 @@
+<div class="auth-page orb-entry" id="orb-entry">
+  {{ header|safe }}
+  <main class="orb-layout">
+    <div class="orb-instrument" aria-hidden="true">
+      <svg viewBox="-300 -300 600 600" fill="none" stroke="currentColor">
+        <g opacity=".55"><path d="M-300 0H300M0-300V300" stroke-dasharray="3 7"/><circle r="266"/><circle r="198"/></g>
+        <path d="M-9 -280L0 -272L9 -280"/>
+        <g id="orb-wheel"><circle r="248" pathLength="360" stroke-width="11" stroke-dasharray=".46 2.54"/>
+          <circle r="231" pathLength="360" stroke-width="5" stroke-dasharray="65 5 4 3 2 11"/>
+          <circle r="219" pathLength="360" stroke-dasharray="100 20"/><path fill="currentColor" d="M-8 -270H8L0 -254Z"/></g>
+      </svg>
+    </div>
+    <div class="orb-mast" aria-hidden="true">
+      <span>M-FLOW / ПОРТ ДОСТУПА</span>
+      <svg viewBox="0 0 530 106" fill="currentColor"><g transform="translate(15 3) skewX(-8)">
+        <path d="M0 0h19v80h28V0h19v80h29V0h19v100H0zM124 100l30-100h78v100h-20V20h-43l-24 80zM246 0h20v40h16V15l15-15h67l15 15v70l-15 15h-67l-15-15V60h-16v40h-20zm57 20v60h55V20z" fill-rule="evenodd"/>
+        <path d="M394 0h90l15 15v25l-11 10 11 10v25l-15 15h-90V80h83V60h-63V41h63V20h-83z"/></g></svg>
+    </div>
+    <section class="orb-panel" aria-labelledby="entry-heading">
+      <h1 id="entry-heading">Вход в кабинет {{ 'учителя' if role == 'teacher' else 'ученика' }}</h1>
+      <nav class="orb-roles" aria-label="Выбор роли">
+      {% for key, url, label in [('student','/login','Я ученик'),('teacher','/teacher/login','Я учитель')] %}
+        <a href="{{ url }}"{% if key == role %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}</nav>
+      {{ form|safe }}
+      <p class="auth-footer"><a class="orb-register" href="{{ prefix }}/register">Зарегистрироваться</a></p>
+    </section>
+  </main>
+  {{ footer|safe }}
+</div>
