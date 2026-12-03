@@ -73,7 +73,9 @@ from work_history import initialize_history, history_parameters, load_history, r
 from submission_attachments import (LIMIT_TEXT, REQUEST_SIZE, initialize_attachments, read_uploads,
                                     readable_attachment, attachment_metadata)
 import submission_analysis
-from material_preview import preview_body
+from material_preview import preview_content
+import material_notes
+from itsdangerous import BadData, URLSafeSerializer
 import class_analysis
 import project_criteria
 import project_passport
@@ -368,6 +370,7 @@ def _prepare_database(conn):
     initialize_preparation(conn)
     initialize_history(conn)
     initialize_attachments(conn)
+    material_notes.initialize(conn)
     project_criteria.initialize(conn)
     project_passport.initialize(conn)
     submission_analysis.initialize_analysis(conn)
@@ -3377,22 +3380,64 @@ def project_stage_page(project_id):
 def download_submission_attachment(project_id, attachment_id, preview=False):
     if not valid_database_id(project_id) or not valid_database_id(attachment_id):
         return render_error_page('Файл недоступен', 'Откройте файл из истории сдачи.', 404)
+    user = get_current_user()
     with closing(get_db()) as conn:
-        row = readable_attachment(conn, project_id, attachment_id, get_current_user()['id'])
+        row = readable_attachment(conn, project_id, attachment_id, user['id'])
+        notes = material_notes.stage_notes(conn, project_id, row) if preview and row else []
     if row is None:
         return render_error_page('Файл недоступен', 'Откройте файл из истории сдачи.', 404)
     if preview:
         number = request.args.get('page', '1')
         if not number.isascii() or not number.isdecimal() or len(number) > 6 or int(number) < 1:
             return render_error_page('Страница недоступна', 'Откройте просмотр из истории сдачи.', 404)
-        body = preview_body(row['filename'], bytes(row['content']), f'/project/{project_id}/attachments/{attachment_id}', int(number))
-        return render_page(PAGE_STYLE + f'<div class="container">{render_header(get_current_user())}{body}</div>',
+        page = int(number)
+        content, image, available = preview_content(row['filename'], bytes(row['content']), page)
+        ticket = ''
+        if available and user['role'] == 'teacher':
+            ticket = URLSafeSerializer(SECRET_KEY, salt='material-note').dumps(
+                [project_id, attachment_id, user['id'], page, bool(image), secrets.token_hex(16)])
+        body = render_template('material_preview.html', file=row, pid=project_id, user=user, page=page,
+                               content=content, image=image, ticket=ticket, notes=notes, csrf=csrf_token(),
+                               path=f'/project/{project_id}/attachments/{attachment_id}')
+        return render_page(PAGE_STYLE + f'<div class="container">{render_header(user)}{body}</div>',
                            title='Просмотр файла · M-Flow')
     response = send_file(BytesIO(row['content']), mimetype='application/octet-stream', as_attachment=True,
                          download_name=row['filename'], conditional=False, etag=False)
     response.headers['Cache-Control'] = 'private, no-store'
     response.headers['Content-Security-Policy'] = "sandbox; default-src 'none'"
     return response
+
+
+@app.post('/project/<int:project_id>/attachments/<int:attachment_id>/notes')
+@login_required
+def change_material_note(project_id, attachment_id):
+    user = get_current_user()
+    if user['role'] != 'teacher':
+        return render_error_page('Нет доступа', 'Замечания оставляет учитель проекта.', 403)
+    if not valid_database_id(project_id) or not valid_database_id(attachment_id):
+        return render_error_page('Файл недоступен', 'Откройте файл из истории сдачи.', 404)
+    with closing(get_db()) as conn:
+        begin_project_write(conn, project_id)
+        file = readable_attachment(conn, project_id, attachment_id, user['id'])
+        if not file:
+            return render_error_page('Файл недоступен', 'Откройте файл из истории сдачи.', 404)
+        try:
+            if request.form.get('action') == 'resolve':
+                note = form_database_id(request.form.get('note'))
+                material_notes.resolve(conn, project_id, file, user['id'], note)
+                target = material_notes.link(project_id, attachment_id, 1, note)
+            else:
+                try:
+                    pid, aid, uid, page, visual, key = URLSafeSerializer(SECRET_KEY, salt='material-note').loads(request.form.get('ticket', ''))
+                except BadData:
+                    raise ValueError('Откройте страницу файла ещё раз.') from None
+                if (pid, aid, uid) != (project_id, attachment_id, user['id']):
+                    raise ValueError('Откройте страницу нужного файла.')
+                target = material_notes.add(conn, pid, file, uid, page, visual, key, request.form)
+            conn.commit()
+        except ValueError as exc:
+            return render_error_page('Замечание не сохранено', str(exc), 400)
+    return redirect(target)
 
 
 @app.route("/project/<int:project_id>/assessment", methods=["GET", "POST"])

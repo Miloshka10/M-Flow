@@ -140,7 +140,7 @@ def exercise(browser, base):
     student.reload()
     student.get_by_role('link', name='Подготовить результат').click()
     student.get_by_label('Файлы для сдачи').set_input_files(
-        {'name': 'measurements.txt', 'mimeType': 'text/plain', 'buffer': b'Measurement v1'})
+        [{'name': 'measurements.txt', 'mimeType': 'text/plain', 'buffer': b'Measurement v1'}, rich_test_uploads()[0]])
     student.get_by_label('Пояснение', exact=True).fill('Пока есть один замер.')
     student.get_by_label('Файл для критерия').select_option(label='measurements.txt')
     submit_stage(student, 'Первый результат замеров')
@@ -153,6 +153,13 @@ def exercise(browser, base):
         teacher.get_by_role('link', name='Посмотреть measurements.txt в новой вкладке').click()
     expect(preview.value.get_by_text('Measurement v1', exact=True)).to_be_visible()
     preview.value.close()
+    with teacher.expect_popup() as marked:
+        teacher.get_by_role('link', name='Посмотреть report.pdf в новой вкладке').click()
+    marked.value.locator('#material-sheet img').click(position={'x': 40, 'y': 80})
+    marked.value.get_by_label('Замечание', exact=True).fill('Подпиши оси графика')
+    marked.value.get_by_role('button', name='Отправить замечание').click()
+    expect(marked.value.locator('.material-note')).to_contain_text('Подпиши оси графика')
+    marked.value.close()
     with teacher.expect_download() as event:
         teacher.locator('.submission-attachments').get_by_role('link', name='measurements.txt', exact=True).click()
     assert event.value.path().read_bytes() == b'Measurement v1'
@@ -163,6 +170,11 @@ def exercise(browser, base):
     assert urlsplit(teacher.url).query == 'view=review'
     expect(teacher.get_by_role('link', name='На доработке: 1')).to_be_visible()
 
+    student.goto(base + '/notifications')
+    student.locator('.notifications-page').get_by_role('link', name=re.compile('Замечание к файлу')).click()
+    expect(student.locator('.material-pin:target')).to_be_visible()
+    student.locator('.material-pin:target').click()
+    expect(student.locator('.material-note:target')).to_contain_text('Подпиши оси графика')
     student.goto(base + '/notifications')
     student.locator('.notifications-page').get_by_role('link', name=re.compile('К замечанию')).click()
     notice_target = urlsplit(student.url).fragment
@@ -197,6 +209,11 @@ def exercise(browser, base):
     expect(teacher.locator('[data-version="current"]').get_by_text('Изменён', exact=False)).to_be_visible()
     expect(teacher.get_by_text('Пояснение изменено · Файл изменён')).to_be_visible()
     assert teacher.locator('.submission-attachments').get_by_role('link', name='measurements.txt', exact=True).count() == 2
+    with teacher.expect_popup() as revision:
+        teacher.locator('[data-version="current"]').get_by_role('link', name='Посмотреть report.pdf в новой вкладке').click()
+    revision.value.get_by_role('button', name='Подтвердить исправление в этой версии').click()
+    expect(revision.value.get_by_role('link', name='Исправление подтверждено')).to_be_visible()
+    revision.value.close()
     if real_analysis:
         report = teacher.locator('#submission-analysis')
         expect(report.get_by_text('Критерии и цитаты')).to_be_visible()

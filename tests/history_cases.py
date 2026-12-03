@@ -7,6 +7,36 @@ from submission_attachments import FILE_SIZE
 
 
 class WorkHistoryCases:
+    def test_file_note_permissions_retries_and_resolution_in_new_attempt(self):
+        project = '/project/2'
+        self.history_stage(project=2, result='First', attachments=[(BytesIO(b'Original'), 'first.txt')])
+        self.sign_in(1)
+        history = self.client.get(project + '/history').text
+        url = re.search(r'href="(/project/2/attachments/[0-9]+)">first.txt', history)[1]
+        ticket = re.search(r'name="ticket" value="([^"]+)', self.client.get(url + '/preview').text)[1]
+        form = dict(ticket=ticket, message='Specify units', location='Axis')
+        self.assertEqual(self.client.post(url + '/notes', data=form).status_code, 400)
+        for user, status in ((3, 403), (2, 404), (1, 302)):
+            self.sign_in(user)
+            self.assertEqual(self.post(url + '/notes', data=form).status_code, status)
+        target = self.post(url + '/notes', data=form).location
+        note = target.split('#note-')[1]
+        resolve = dict(action='resolve', note=note)
+        self.assertEqual(self.post(url + '/notes', data=resolve).status_code, 400)
+        self.history_stage(user=1, project=2, revision=1, action='return', teacher_comment='Revise')
+        self.history_stage(project=2, revision=2, result='Second', attachments=[(BytesIO(b'Revised'), 'second.txt')])
+        self.assertIn(target, self.client.get('/notifications').text)
+        self.sign_in(1)
+        history = self.client.get(project + '/history').text
+        newer = re.search(r'href="(/project/2/attachments/[0-9]+)">second.txt', history)[1]
+        self.assertIn('Specify units', self.client.get(newer + '/preview').text)
+        self.assertEqual(self.post(newer + '/notes', data=form).status_code, 400)
+        for _ in range(2):
+            self.assertEqual(self.post(newer + '/notes', data=resolve).status_code, 302)
+        with closing(self.module.get_db()) as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM material_notes').fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM notifications WHERE event_key LIKE 'stage:material:%'").fetchone()[0], 2)
+
     def history_rows(self, project=1):
         with closing(self.module.get_db()) as conn:
             return [dict(row) for row in conn.execute('SELECT * FROM work_history WHERE project_id=? ORDER BY id', (project,))]

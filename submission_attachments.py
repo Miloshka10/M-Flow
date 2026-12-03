@@ -68,7 +68,7 @@ def attachment_metadata(conn, history_ids):
 
 
 def readable_attachment(conn, project_id, attachment_id, user_id):
-    return conn.execute("""SELECT a.filename,a.content
+    return conn.execute("""SELECT a.id,a.history_id,a.filename,a.content,h.number,h.attempt
         FROM submission_attachments a JOIN work_history h ON h.id=a.history_id
         JOIN projects p ON p.id=h.project_id
         WHERE p.id=? AND a.id=? AND h.kind='stage' AND h.event='submit'
