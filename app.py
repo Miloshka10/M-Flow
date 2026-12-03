@@ -207,9 +207,9 @@ def render_page(html, title=None):
     auth_assets = ('<link rel="stylesheet" href="/static/auth.css?v=20261123-login-orbits">'
                    f'<script src="/static/auth.js?v={APPEARANCE_VERSION}" defer></script>'
                    if 'class="auth-page ' in html else '')
-    if 'id="engine-entry"' in html:
-        auth_assets += ('<link rel="stylesheet" href="/static/engine-login.css?v=1">'
-                        '<script type="module" src="/static/engine-login.js?v=1"></script>')
+    if 'id="orb-entry"' in html:
+        auth_assets += ('<link rel="stylesheet" href="/static/orb-entry.css">'
+                        '<script src="/static/orb-entry.js" defer></script>')
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
     dashboard_script = '<script src="/static/dashboard.js?v=20261106-work" defer></script>' if 'id="project-create"' in html else ''
     guard_script = '<script src="/static/form-guard.js?v=20261029" defer></script>' if ' data-guard-draft ' in html else ''
@@ -1062,13 +1062,13 @@ def teacher_registration_code():
     return code if isinstance(code, str) and 24 <= len(code) <= 256 and code == code.strip() else ''
 
 
-def render_auth_page(mode, error=None, role="student", field=None):
+def render_auth_page(mode, error=None, role="student", field=None, *, login_hint='', switch_role=False):
     is_login = mode == "login"
     is_teacher = role == "teacher"
     prefix = "/teacher" if is_teacher else ""
     student_url = f'/{mode}'
     teacher_url = f'/teacher/{mode}'
-    username = escape(request.form.get("username", "")[:30])
+    username = escape(request.form.get("username", login_hint)[:30])
 
     def field_attributes(name, hint=None):
         described = [hint] if hint else []
@@ -1101,7 +1101,11 @@ def render_auth_page(mode, error=None, role="student", field=None):
         '''
 
     error_title = 'Не удалось войти' if is_login else 'Не удалось создать аккаунт'
-    error_html = (f'<div class="error auth-error" role="alert" tabindex="-1"><strong>{error_title}</strong><p>{escape(error)}</p></div>'
+    role_link = ''
+    if switch_role:
+        target, label = (student_url, 'Перейти ко входу ученика') if is_teacher else (teacher_url, 'Перейти ко входу учителя')
+        role_link = f'<a href="{target}">{label}</a>'
+    error_html = (f'<div class="error auth-error" role="alert" tabindex="-1"><strong>{error_title}</strong><p>{escape(error)}</p>{role_link}</div>'
                   if error and not field else '')
 
     if is_login:
@@ -1110,7 +1114,7 @@ def render_auth_page(mode, error=None, role="student", field=None):
             <input id="auth-username" name="username" value="{username}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"{field_attributes('username')} required>
             {field_error('username')}</div>
             {password_control('password', 'current-password')}
-            <div id="engine-error">{error_html}</div>
+            {error_html}
         """
         submit_label = "Попробовать снова" if error else "Войти"
     else:
@@ -1136,7 +1140,7 @@ def render_auth_page(mode, error=None, role="student", field=None):
         auth_form = '<p class="auth-intro">Регистрация учителей пока закрыта. Для получения доступа обратитесь к организатору M-Flow. Если аккаунт уже есть, войдите в него.</p>'
 
     if is_login:
-        html = render_template('engine_login.html', role=role, prefix=prefix, form=auth_form,
+        html = render_template('orb_entry.html', role=role, prefix=prefix, form=auth_form,
                                header=access_header(f'{prefix}/login', show_theme=False),
                                footer=access_footer())
         return render_page(html, title="Вход — M-Flow")
@@ -1188,6 +1192,7 @@ def establish_session(user_id, token):
 
 
 def login_for_role(role):
+    hint = session.pop('login_role_hint', {})
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
@@ -1206,9 +1211,9 @@ def login_for_role(role):
 
         if user["role"] != role:
             role_name = "учителя" if user["role"] == "teacher" else "ученика"
-            switch_name = "Я учитель" if user["role"] == "teacher" else "Я ученик"
+            session['login_role_hint'] = {'role': user['role'], 'username': username[:30]}
             return render_auth_page(
-                "login", error=f'Это аккаунт {role_name}. Выберите «{switch_name}» для входа.', role=role
+                "login", error=f'Это аккаунт {role_name}.', role=role, switch_role=True
             )
 
         token = new_session(get_db, SECRET_KEY, user['id'], session.get('auth_token'), expected_password=user['password'])
@@ -1217,7 +1222,7 @@ def login_for_role(role):
         establish_session(user['id'], token)
         return redirect("/teacher" if user["role"] == "teacher" else "/")
 
-    return render_auth_page("login", role=role)
+    return render_auth_page("login", role=role, login_hint=hint.get('username', '') if hint.get('role') == role else '')
 
 
 def register_for_role(role):

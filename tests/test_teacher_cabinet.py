@@ -1436,9 +1436,9 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
             page = self.client.get(path).text
             self.assertEqual(page.count('/static/graphics.css'), 1)
             if path.endswith('/login'):
-                self.assertIn('id="engine-model"', page)
-                self.assertIn('/static/engine-login.js', page)
-                self.assertIn('id="lock"', page)
+                self.assertIn('id="orb-wheel"', page)
+                self.assertIn('/static/orb-entry.js', page)
+                self.assertIn('id="entry-heading"', page)
                 self.assertNotIn('/static/access-orbit.js', page)
             else:
                 self.assertNotIn('id="engine-model"', page)

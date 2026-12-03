@@ -52,7 +52,7 @@ def login(page, url, username):
     page.goto(url)
     page.get_by_label('Логин', exact=True).fill(username)
     page.get_by_label('Пароль', exact=True).fill('browser-smoke-password')
-    page.get_by_role('slider', name='Ключ зажигания, Enter для входа').press('Enter')
+    page.get_by_label('Пароль', exact=True).press('Enter')
     page.wait_for_url(url.removesuffix('/login') + ('' if urlsplit(url).path.startswith('/teacher') else '/'))
 
 
@@ -85,7 +85,15 @@ def exercise(browser, base):
     outsider = browser.new_page()
     for page in (teacher, student, outsider):
         page.set_default_timeout(8000)
-    login(teacher, base + '/teacher/login', 'teacher-smoke')
+    teacher.goto(base + '/login')
+    teacher.get_by_label('Логин', exact=True).fill('teacher-smoke')
+    teacher.get_by_label('Пароль', exact=True).fill('browser-smoke-password')
+    teacher.get_by_label('Пароль', exact=True).press('Enter')
+    teacher.get_by_role('link', name='Перейти ко входу учителя').click()
+    expect(teacher.get_by_label('Логин', exact=True)).to_have_value('teacher-smoke')
+    expect(teacher.get_by_label('Пароль', exact=True)).to_have_value('')
+    teacher.get_by_label('Пароль', exact=True).fill('browser-smoke-password')
+    teacher.get_by_role('button', name='Войти', exact=True).click()
     expect(teacher.get_by_role('heading', name='Кабинет учителя')).to_be_visible()
     expect(teacher.locator('main a[href="/teacher/review"]:visible').first).to_be_visible()
     teacher.goto(base + '/groups')
