@@ -23,7 +23,7 @@
         <a href="{{ url }}"{% if key == role %} aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}</nav>
       {{ form|safe }}
-      <a class="orb-register" href="{{ prefix }}/register">Зарегистрироваться</a>
+      <p class="auth-footer"><a class="orb-register" href="{{ prefix }}/register">Зарегистрироваться</a></p>
     </section>
   </main>
   {{ footer|safe }}
