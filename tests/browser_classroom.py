@@ -149,8 +149,12 @@ def exercise(browser, base):
     teacher.get_by_role('link', name='Ждёт проверки: 1').click()
     teacher.get_by_role('link', name='Открыть сдачу').click()
     expect(teacher.get_by_text('Первый результат замеров', exact=True)).to_be_visible()
+    with teacher.expect_popup() as preview:
+        teacher.get_by_role('link', name='Посмотреть measurements.txt в новой вкладке').click()
+    expect(preview.value.get_by_text('Measurement v1', exact=True)).to_be_visible()
+    preview.value.close()
     with teacher.expect_download() as event:
-        teacher.locator('.submission-attachments').get_by_role('link', name='measurements.txt').click()
+        teacher.locator('.submission-attachments').get_by_role('link', name='measurements.txt', exact=True).click()
     assert event.value.path().read_bytes() == b'Measurement v1'
     teacher.get_by_label('Решение по критерию').select_option('revise')
     teacher.get_by_label('Комментарий к критерию').fill('Добавьте два замера и единицы измерения.')
@@ -192,7 +196,7 @@ def exercise(browser, base):
     expect(teacher.locator('[data-version="current"]').get_by_text('Средняя температура 20 градусов Цельсия')).to_be_visible()
     expect(teacher.locator('[data-version="current"]').get_by_text('Изменён', exact=False)).to_be_visible()
     expect(teacher.get_by_text('Пояснение изменено · Файл изменён')).to_be_visible()
-    assert teacher.locator('.submission-attachments').get_by_role('link', name='measurements.txt').count() == 2
+    assert teacher.locator('.submission-attachments').get_by_role('link', name='measurements.txt', exact=True).count() == 2
     if real_analysis:
         report = teacher.locator('#submission-analysis')
         expect(report.get_by_text('Критерии и цитаты')).to_be_visible()

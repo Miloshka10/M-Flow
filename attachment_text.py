@@ -62,12 +62,16 @@ def office_text(content, kind):
     return '\n'.join(paragraphs)
 
 
-def rich_excerpt(kind, content):
+def run_reader(kind, content, *args, timeout=32):
     worker = Path(__file__).with_name('rich_document_reader.py')
+    reply = subprocess.run([sys.executable, str(worker), kind, *args], input=content, capture_output=True,
+                           timeout=timeout, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), check=True)
+    return json.loads(reply.stdout)
+
+
+def rich_excerpt(kind, content):
     try:
-        reply = subprocess.run([sys.executable, str(worker), kind], input=content, capture_output=True, timeout=32,
-                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), check=True)
-        result = json.loads(reply.stdout)
+        result = run_reader(kind, content)
         return result['text'], result['coverage']
     except subprocess.TimeoutExpired:
         return '', 'Превышено время извлечения текста'

@@ -73,6 +73,7 @@ from work_history import initialize_history, history_parameters, load_history, r
 from submission_attachments import (LIMIT_TEXT, REQUEST_SIZE, initialize_attachments, read_uploads,
                                     readable_attachment, attachment_metadata)
 import submission_analysis
+from material_preview import preview_body
 import class_analysis
 import project_criteria
 import project_passport
@@ -3371,14 +3372,22 @@ def project_stage_page(project_id):
 
 
 @app.get('/project/<int:project_id>/attachments/<int:attachment_id>')
+@app.get('/project/<int:project_id>/attachments/<int:attachment_id>/preview', defaults={'preview': True})
 @login_required
-def download_submission_attachment(project_id, attachment_id):
+def download_submission_attachment(project_id, attachment_id, preview=False):
     if not valid_database_id(project_id) or not valid_database_id(attachment_id):
         return render_error_page('Файл недоступен', 'Откройте файл из истории сдачи.', 404)
     with closing(get_db()) as conn:
         row = readable_attachment(conn, project_id, attachment_id, get_current_user()['id'])
     if row is None:
         return render_error_page('Файл недоступен', 'Откройте файл из истории сдачи.', 404)
+    if preview:
+        number = request.args.get('page', '1')
+        if not number.isascii() or not number.isdecimal() or len(number) > 6 or int(number) < 1:
+            return render_error_page('Страница недоступна', 'Откройте просмотр из истории сдачи.', 404)
+        body = preview_body(row['filename'], bytes(row['content']), f'/project/{project_id}/attachments/{attachment_id}', int(number))
+        return render_page(PAGE_STYLE + f'<div class="container">{render_header(get_current_user())}{body}</div>',
+                           title='Просмотр файла · M-Flow')
     response = send_file(BytesIO(row['content']), mimetype='application/octet-stream', as_attachment=True,
                          download_name=row['filename'], conditional=False, etag=False)
     response.headers['Cache-Control'] = 'private, no-store'

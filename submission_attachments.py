@@ -4,6 +4,7 @@ from html import escape
 import unicodedata
 
 from database import PostgresConnection, execute_schema
+from attachment_text import SUPPORTED_EXTENSIONS, extension
 
 FILE_COUNT = 4
 FILE_SIZE = 2 * 1024 * 1024
@@ -93,5 +94,9 @@ def render_attachments(project_id, files, *, other_files=None, previous=False):
                 state = ' · Изменён'
             else:
                 state = ' · Без изменений'
-        items.append(f'<li><a class="action-link" href="{path}">{escape(name)}</a> <small>{size}{state}</small></li>')
+        preview = ''
+        if extension(name) in SUPPORTED_EXTENSIONS:
+            preview = (f' · <a href="{path}/preview" target="_blank" rel="noopener" '
+                       f'aria-label="Посмотреть {escape(name)} в новой вкладке">Посмотреть</a>')
+        items.append(f'<li><a class="action-link" href="{path}">{escape(name)}</a> <small>{size}{state}</small>{preview}</li>')
     return '<p><strong>Файлы сдачи</strong></p><ul class="submission-attachments">' + ''.join(items) + '</ul>'

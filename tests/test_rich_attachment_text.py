@@ -55,6 +55,25 @@ def scanned_work(kind):
 
 
 class RichAttachmentTests(unittest.TestCase):
+    def test_preview_renders_second_pdf_page_and_flattens_transparent_images(self):
+        from base64 import b64decode
+        from PIL import Image
+        from attachment_text import run_reader
+
+        pages = [Image.new('RGB', (40, 60), color) for color in ('red', 'blue')]
+        document = BytesIO()
+        pages[0].save(document, 'PDF', save_all=True, append_images=pages[1:])
+        preview = run_reader('pdf', document.getvalue(), 'preview', '2')
+        self.assertEqual(preview['pages'], 2)
+        with Image.open(BytesIO(b64decode(preview['image']))) as image:
+            red, green, blue = image.getpixel((20, 20))
+            self.assertGreater(blue, max(red, green) + 100)
+        transparent = BytesIO()
+        Image.new('RGBA', (20, 20)).save(transparent, 'PNG')
+        preview = run_reader('png', transparent.getvalue(), 'preview', '1')
+        with Image.open(BytesIO(b64decode(preview['image']))) as image:
+            self.assertEqual(image.getpixel((10, 10)), (255, 255, 255))
+
     def test_text_pdf_reaches_the_extractor_with_a_page_reference(self):
         text, coverage = extract_excerpt('report.pdf', text_pdf('Three sensor readings: 20.1, 20.2, 20.3.'))
         self.assertEqual(coverage, FULL_TEXT)
