@@ -15,6 +15,7 @@ from grading import CRITERIA, MAX_SCORE
 from interface import icon
 from material_links import safe_web_url
 import project_criteria
+from material_notes import link as material_note_url
 from teacher_overview import visible_teacher_projects
 from submission_attachments import attachment_metadata, render_attachments
 from submission_analysis import render_report
@@ -95,8 +96,15 @@ def context_for(conn, item, record):
     previous_id = previous['id'] if previous else None
     file_ids = [id_ for id_ in (current_id, previous_id) if id_ is not None] if item['kind'] == 'stage' else []
     files = attachment_metadata(conn, file_ids)
+    open_notes = []
+    if item['kind'] == 'stage' and current_id:
+        open_notes = conn.execute("""SELECT n.id,n.attachment_id,n.page,n.message,a.filename,h.attempt
+            FROM work_history h JOIN submission_attachments a ON a.history_id=h.id
+            JOIN material_notes n ON n.attachment_id=a.id
+            WHERE h.project_id=? AND h.kind='stage' AND h.number=? AND h.id<=? AND n.resolved_file IS NULL
+            ORDER BY h.id DESC,n.id DESC""", (item['project_id'], record['number'], current_id)).fetchall()
     return dict(previous=dict(previous) if previous else None, decision=dict(decision) if decision else None,
-                current_files=files.get(current_id, ()), previous_files=files.get(previous_id, ()))
+                current_files=files.get(current_id, ()), previous_files=files.get(previous_id, ()), open_notes=open_notes)
 
 
 def connections_for(conn, teacher_id):
@@ -217,6 +225,14 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
     else:
         html += f'<p class="rc-result" data-version="current">{escape(result or "Описание не указано.")}</p>{material(url, "Открыть презентацию" if item["kind"] == "stage" else "Смотреть видеозащиту")}{current_attachments}<p class="rc-hint">Более ранних отправок в истории нет. Черновики не считаются сдачами.</p>'
     html += '</div>'
+    open_notes = context.get('open_notes', ())
+    if open_notes:
+        html += f'<details class="rc-history"><summary>Открытые замечания к файлам · {len(open_notes)}</summary><ul>'
+        for note in open_notes:
+            target = material_note_url(pid, note['attachment_id'], note['page'], note['id'])
+            html += (f'<li><a href="{target}">{escape(note["filename"])} · стр. {note["page"]} · '
+                     f'сдача №{note["attempt"]}</a><p class="rc-result">{escape(note["message"])}</p></li>')
+        html += '</ul></details>'
     decision = context.get('decision')
     comment = decision['comment'] if decision else record.get('teacher_comment')
     if comment:
