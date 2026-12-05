@@ -128,10 +128,9 @@ html body.mf-v2 .brand { display:inline-flex; gap:0; font-size:27px; font-weight
 html body.mf-v2 .brand .ui-brand-dot { color:var(--mf-accent); }
 html body.mf-v2 .ui-sidebar .ui-header-start { display:none; }
 html body.mf-v2 .header-actions { margin:0; gap:4px; min-width:0; }
-html body.mf-v2 .account-menu { position:relative; }
-html body.mf-v2 .account-menu>summary { background:transparent; border:0; border-radius:8px; padding:8px; min-height:44px; color:var(--mf-text); }
-html body.mf-v2 :is(.account-menu,.notification-bell)[open]>summary,
-html body.mf-v2 :is(.account-menu,.notification-bell)>summary:hover { background:var(--mf-panel); }
+html body.mf-v2 .header-actions .ui-profile-link { display:flex; flex:1; align-items:center; gap:6px; min-width:0; min-height:44px; padding:8px; border-radius:8px; color:var(--mf-text); text-decoration:none; }
+html body.mf-v2 .header-actions .ui-profile-link:is(:hover,[aria-current]),
+html body.mf-v2 .notification-bell:is([open],:hover)>summary { background:var(--mf-panel); }
 html body.mf-v2 .ui-account-name { min-width:0; line-height:1.35; }
 html body.mf-v2 .ui-account-name strong { display:block; overflow:hidden; text-overflow:ellipsis; font-size:13px; font-weight:650; }
 html body.mf-v2 .ui-account-name small { display:block; color:var(--mf-muted); font-size:11px; margin-top:3px; }
@@ -177,10 +176,7 @@ html body.mf-v2 .ui-nav-action .ui-icon { color:var(--mf-accent); }
   html body.mf-v2 .ui-sidebar .header-actions {
     position:relative; padding:4px 0 12px; background:transparent; border:0; border-bottom:1px solid var(--mf-line); border-radius:0;
   }
-  html body.mf-v2 .ui-sidebar :is(.account-menu,.notification-bell) { position:static; }
-  html body.mf-v2 .account-menu { flex:1; min-width:0; }
-  html body.mf-v2 .account-menu>summary { gap:6px; }
-  html body.mf-v2 .account-menu>summary>.ui-icon { width:16px; height:16px; color:var(--mf-accent); }
+  html body.mf-v2 .ui-sidebar .notification-bell { position:static; }
   html body.mf-v2 .ui-sidebar :is(.account-panel,.notification-panel) {
     inset:0 auto auto calc(100% + 12px); max-height:min(65dvh,540px);
   }
@@ -541,9 +537,7 @@ html body.mf-v2 .ui-error-page .back { margin-top:18px; }
   html body.mf-v2 .ui-mobile-panel .ui-nav-link { font-size:14px; padding:14px 13px; gap:13px; }
   html body.mf-v2 .ui-mobile-panel nav { display:grid; gap:5px; }
   html body.mf-v2 .header-actions { gap:4px; }
-  html body.mf-v2 .account-menu { position:static; }
-  html body.mf-v2 .account-menu>summary { width:44px; justify-content:center; padding:8px; }
-  html body.mf-v2 .account-panel { position:absolute; right:0; width:250px; max-width:calc(100vw - 30px); }
+  html body.mf-v2 .header-actions .ui-profile-link { flex:0 0 44px; justify-content:center; }
   html body.mf-v2 .notification-panel { position:absolute; width:min(380px,calc(100vw - 48px)); right:0; top:calc(100% + 5px); }
   html body.mf-v2 .notification-bell { position:static; }
   html body.mf-v2 .ui-project-art { max-width:270px; }

@@ -46,7 +46,7 @@ def render_week(projects, today):
         target = f'student-week-{offset}'
         count = len(rows)
         label = f'{weekday}, {date:%d.%m} · задач: {count}' + (' · сегодня' if not offset else '')
-        tasks = render_due_tasks(rows) if rows else '<p class="student-home-note">Нет задач со сроком на этот день.</p>' if upcoming else ''
+        tasks = render_due_tasks(rows) if rows else '<p class="student-home-note">На этот день задач нет.</p>' if upcoming else ''
         week.append(f'''<input class="student-week-choice" type="radio" id="{target}" name="home-week-day"
             value="{date:%Y-%m-%d}" aria-label="{label}" aria-controls="{target}-tasks"
             {'checked' if offset == selected else ''}>
@@ -143,12 +143,10 @@ def render_home_focus(focus):
         title, action = 'Черновик готов', 'Отправить учителю'
     elif key == 'await-review':
         title, action = 'На проверке', None
-        note = 'Учитель примет этап или вернёт его с замечанием.'
         secondary_url = f'{base}/stages#stage-{current["number"]}-result'
-        secondary_label = 'Открыть отправленный результат'
+        secondary_label = 'Открыть результат'
     elif key == 'defense-wait':
         title, action = 'Видеозащита на проверке', None
-        note = 'Дождись решения учителя по защите.'
         secondary_url, secondary_label = f'{base}/defense', 'Посмотреть видеозащиту'
     elif key == 'assessment':
         title = 'Видеозащита принята'
@@ -201,7 +199,7 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
     create = f'''<details id="project-create" class="project-create"><summary>{icon('plus')} Новый проект</summary>
         <form id="project-form" class="new-project show" action="/add_project" method="post">
         <input type="hidden" name="csrf_token" value="{escape(token, quote=True)}"><label for="project-name">Название проекта</label>
-        <input id="project-name" name="name" placeholder="Название проекта" maxlength="80" required>
+        <input id="project-name" name="name" maxlength="80" required>
         <button type="submit" data-ui-icon="plus">Создать</button></form></details>'''
     agenda = ''
     if focus:
@@ -229,8 +227,8 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
         <nav class="project-people-links" aria-label="Участники и приглашения">
         <a class="action-link" href="/teams#people">Найти участников</a>
         <a class="action-link" href="/teams#team-invitations">Приглашения в команды</a></nav>
-        <div class="ds-project-tools" hidden><label>Поиск проектов<input type="search" data-project-search placeholder="Найти проект…"></label>
-        <label>Состояние<select data-project-filter><option value="all">Все</option><option value="work">В работе</option>
+        <div class="ds-project-tools" hidden><label>Поиск проектов<input type="search" data-project-search></label>
+        <label>Статус<select data-project-filter><option value="all">Все</option><option value="work">В работе</option>
         <option value="review">На проверке</option><option value="revision">Нужна доработка</option><option value="accepted">Защита принята</option></select></label></div>
         <div class="ds-project-columns" aria-hidden="true"><span>Проект</span><span>Состояние</span><span>Этапы</span></div>
         <div class="projects-list project-grid">{''.join(cards)}</div><div data-project-empty hidden><p role="status">Проекты не найдены.</p>

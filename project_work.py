@@ -38,10 +38,10 @@ def render_project_work(pid, user, owner, members, stages, defense, assessments,
         if active:
             html += '<div class="pw-task-list">' + ''.join(render_task(t) for t in active) + '</div>'
         elif not done:
-            html += f'''<div class="pw-empty"><h3>{'Нет задач по этим условиям' if total else 'Начните с небольшого дела' if owner else 'Задачи пока не добавлены'}</h3>
-                <p>{'Измените фильтры или переключите этап.' if total else 'Добавьте задачи и распределите работу команды.' if owner else 'Владелец проекта может добавить задачи этого этапа.'}</p></div>'''
+            html += f'''<div class="pw-empty"><h3>{'Нет задач по этим условиям' if total else 'Задач пока нет' if owner else 'Задачи пока не добавлены'}</h3>
+                <p>{'Измените фильтры или переключите этап.' if total else 'Добавьте задачу для этого этапа.' if owner else 'Владелец проекта может добавить задачи этого этапа.'}</p></div>'''
         else:
-            html += '<p class="pw-task-note">Все показанные задачи выполнены. Результат этапа проверяет учитель.</p>'
+            html += '<p class="pw-task-note">Задачи по этому фильтру выполнены.</p>'
         if done:
             html += f'<details class="pw-done"><summary>Выполненные · {len(done)}</summary><div class="pw-task-list">' + ''.join(render_task(t) for t in done) + '</div></details>'
         return html
@@ -86,7 +86,7 @@ def render_project_work(pid, user, owner, members, stages, defense, assessments,
             <div data-work-tools-slot></div>{task_list(rows, number)}<div data-unassigned-slot></div></section></div></section>''')
     general = [t for t in tasks if t['stage_number'] is None]
     unassigned = f'''<details class="pw-unassigned" id="tasks-without-stage"><summary>Без этапа · {len(general)}</summary>
-        <p>Общие дела проекта. Владелец может привязать их к этапу.</p>{task_list(general, None)}</details>'''
+        {task_list(general, None)}</details>'''
     return f'''<div class="pw-route-caption"><h2>Путь проекта</h2><span>Принято {completed} из 5 этапов</span></div>
         <nav class="pw-route" aria-label="Пять этапов проекта">{route}</nav>
         <div class="pw-tools" data-work-tools {'hidden' if not all_tasks else ''}>{filters}<details class="work-task-scope"><summary>Задачи во всём проекте</summary><p class="board-filter-summary">Показано {len(tasks)} из {len(all_tasks)} задач во всём проекте. Выберите нужный этап выше.</p></details>{'<p role="status">Нет задач по выбранным условиям. Измените фильтры или нажмите «Сбросить».</p>' if not tasks and all_tasks else ''}</div>

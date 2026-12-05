@@ -30,23 +30,23 @@ def next_step(stages, role, owner, has_teacher, defense, has_published=False):
     if role == 'student' and not has_teacher and (current is not None or defense['state'] != 'accepted' or not has_published):
         editable = bool(current and current['state'] in ('todo', 'progress'))
         return step('teacher-missing', 'В проекте пока нет учителя',
-                    'Прими одноразовое приглашение учителя для этого проекта в разделе «Руководитель проекта». После подтверждения учителем станет доступна отправка на проверку; черновики доступны уже сейчас.' if owner else
-                    ('Попроси владельца принять приглашение руководителя для проекта. Можно готовить черновик, но отправка на проверку пока недоступна.' if editable else
+                    'Прими приглашение. После подтверждения учителя можно отправить работу.' if owner else
+                    ('Попроси владельца проекта подключить учителя. Пока можно сохранить черновик.' if editable else
                      'Попроси владельца согласовать подключение руководителя. Отправленный результат нельзя менять до решения учителя.' if current else
                      'Попроси владельца согласовать подключение руководителя для продолжения проверки защиты и оценивания.'),
                     '/supervision' if owner else (f'stages#stage-{current["number"]}-result' if editable else None),
                     'Принять приглашение' if owner else ('Подготовить черновик' if editable else None))
     if role == 'teacher':
         if current and current['state'] == 'review':
-            return step('review', 'Результат ждёт проверки', 'Прочитайте результат текущего этапа. Примите его или верните ученикам с пояснением.',
+            return step('review', 'Результат ждёт проверки', 'Откройте отправленную работу.',
                         f'stages#stage-{current["number"]}-result', 'Проверить этап')
         if defense['state'] == 'submitted':
             return step('defense-review', 'Видеозащита ждёт проверки', 'Откройте запись выступления и сохраните решение по защите.', 'defense', 'Проверить видеозащиту')
         if current:
             if stage_needs_revision(current):
-                return step('await-revision', 'Ожидается исправленный результат', 'Ученики дорабатывают этап по замечанию учителя. Проверка станет доступна после повторной отправки.',
+                return step('await-revision', 'Ожидается исправленный результат', 'Решение можно принять после повторной сдачи.',
                             f'stages#stage-{current["number"]}-result', 'Посмотреть замечание')
-            return step('await-result', 'Ученики готовят результат', 'Этап ещё не отправлен. Можно посмотреть задачи и отчёты; принять черновик вместо отправленного результата нельзя.',
+            return step('await-result', 'Ученики готовят результат', 'Проверка откроется после сдачи этапа.',
                         '#task-board', 'Посмотреть задачи и отчёты')
         return step('stages-accepted', 'Все пять этапов приняты',
                     'Видеозащита принята. Проверьте опубликованные оценки участников.' if defense['state'] == 'accepted' else
@@ -56,22 +56,22 @@ def next_step(stages, role, owner, has_teacher, defense, has_published=False):
     if current:
         target = f'stages#stage-{current["number"]}-result'
         if current['state'] == 'review':
-            return step('await-review', 'Результат у учителя', 'Этап отправлен на проверку. Пока результат нельзя менять; можно продолжить работу с задачами.', '#task-board', 'Перейти к задачам')
+            return step('await-review', 'Результат у учителя', 'Редактирование откроется, если учитель вернёт работу.', '#task-board', 'Перейти к задачам')
         if stage_needs_revision(current):
-            return step('revise', 'Доработай результат этапа', 'Учитель вернул работу с замечанием. Исправь результат и отправь его повторно.', target, 'Перейти к доработке')
+            return step('revise', 'Доработай результат этапа', 'Исправь работу по замечанию и отправь снова.', target, 'Перейти к доработке')
         if current['result'].strip() and (current['number'] != 5 or current['presentation_url']):
-            return step('ready', 'Черновик готов к отправке', 'Проверь результат и отправь его учителю на странице этапа. Сохранённый черновик ещё не находится на проверке.', target, 'Перейти к отправке')
+            return step('ready', 'Черновик готов к отправке', 'Проверь текст и отправь учителю.', target, 'Перейти к отправке')
         if current['state'] == 'todo':
             return step('start', 'Согласуй тему с учителем' if current['number'] == 1 else 'Начни следующий этап', STAGE_DESCRIPTIONS[current['number']], target, 'Подготовить результат')
         return step('work', 'Продолжи работу над этапом', STAGE_DESCRIPTIONS[current['number']], target, 'Дополнить результат')
     if defense['state'] in ('draft', 'returned'):
         return step('defense-prepare', 'Этапы приняты — подготовь видеозащиту' if defense['state'] == 'draft' else 'Исправь запись защиты',
-                    'Добавь ссылку на запись выступления и проверь доступ учителя. Видеозащита проверяется отдельно от этапов.' if defense['state'] == 'draft' else
+                    'Добавь ссылку на запись и открой учителю доступ.' if defense['state'] == 'draft' else
                     'Открой видеозащиту, прочитай замечание учителя и отправь исправленную запись.', 'defense', 'Подготовить видеозащиту' if defense['state'] == 'draft' else 'Доработать видеозащиту')
     if defense['state'] == 'submitted':
         return step('defense-wait', 'Этапы приняты, защита на проверке', 'Запись ожидает решения учителя. Принятые этапы не означают, что защита и оценивание завершены.', 'defense', 'Посмотреть состояние защиты')
     return step('assessment', 'Этапы и видеозащита приняты', 'Твои опубликованные баллы доступны в оценивании.' if has_published else
-                'Опубликованной оценки пока нет. Дождись решения учителя; баллы не выставляются автоматически.', 'assessment', 'Посмотреть свои оценки')
+                'Опубликованной оценки пока нет.', 'assessment', 'Посмотреть свои оценки')
 
 
 def render_team_map(project_id, name, members, tasks, today):
@@ -167,13 +167,13 @@ def render_workspace(project_id, name, user, owner, members, stages, defense, as
     defense_label = DEFENSE_STATES[defense['state']] if defense['revision'] else 'Запись ещё не добавлена'
     return f'''<div class="journey-heading"><div><h1>{escape(name)}</h1>
             <details class="journey-members"><summary>Участники: {len(members)} · {escape(names) or 'Команда пока не сформирована'}</summary><ul>{member_list}</ul></details></div>
-            <a class="action-link" href="/next/project/{project_id}">{icon('overview')} Орбита проекта</a></div>
+            <a class="action-link" href="/next/project/{project_id}">{icon('overview')} {"Редактор проекта" if user["role"] == "student" else "Обзор проекта"}</a></div>
         {project_navigation(project_id, active)}<section class="project-overview" aria-label="Маршрут проекта">
         <div class="ui-project-overview-grid"><section class="ui-project-next" aria-label="Следующий шаг проекта">
             <div class="journey-action" data-next-step="{step['key']}"><span class="eyebrow">СЛЕДУЮЩИЙ ШАГ</span>
             <p>{current_name} · {current_label}</p><h2>{step['title']}</h2><p>{step['text']}</p>{action}</div>
             {feedback}
-            <p class="ui-project-deadline"><span data-task-deadline>{task_deadline(tasks, today)}</span><br>Срок относится к задаче, не к этапу</p></section>
+            <p class="ui-project-deadline"><span data-task-deadline>{task_deadline(tasks, today)}</span></p></section>
         <aside class="ui-project-aside"><section class="ui-project-progress" aria-label="Прогресс проекта"><span class="eyebrow">ПРИНЯТЫЕ ЭТАПЫ</span>
             <div class="ui-progress-number">{done:02d} <small>/ 05</small></div><p>Принято {done} из 5 этапов</p>
             <div class="project-progress" aria-hidden="true"><div style="width:{done * 20}%"></div></div>

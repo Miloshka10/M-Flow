@@ -20,6 +20,8 @@
 #change-password > summary > svg { flex:none; }
 #change-password > summary > svg:last-child { margin-inline-start:auto; }
 #change-password[open] > summary > svg:last-child { transform:rotate(180deg); }
+.profile-sign-out { display:flex; justify-content:flex-end; margin-top:var(--profile-gap); padding-top:16px; border-top:1px solid var(--mf-line); }
+.profile-sign-out button { min-height:44px; }
 @media(max-width:700px) {
   .profile-grid { grid-template-columns:minmax(0,1fr); }
   .profile-identity { padding:16px; }

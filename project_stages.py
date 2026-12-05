@@ -174,11 +174,11 @@ def change_stage(conn, project_id, user, form, *, attachments=()):
 
 
 def render_stages(stages, user, token, submitted=None, has_teacher=True, project_id=None,
-                  only_number=None, compact=False, return_to=None, criteria_by_stage=None, criterion_files=(), upload_names=()):
+                  only_number=None, compact=False, return_to=None, criteria_by_stage=None, criterion_files=(), upload_names=(), inline_editor=False):
     completed, current = stage_summary(stages)
     current_number = current["number"] if current else None
     html = '' if compact else f'<p class="stage-summary">Принято {completed} из 5 этапов · {completed * 20}%</p><div class="stage-timeline">'
-    if user['role'] == 'student' and not has_teacher:
+    if user['role'] == 'student' and not has_teacher and not inline_editor:
         html += f'<p role="alert">{TEACHER_REQUIRED}</p>'
     for stage in stages:
         number = stage["number"]
@@ -192,7 +192,7 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
                  f'<section id="stage-{number}" class="stage-card {stage["state"]} {"locked" if locked else ""}"><div class="stage-heading"><span class="stage-number">{number}</span><h2>{escape(stage["title"])}</h2></div><p>{label}</p><p>{explanation}</p>')
         if locked and compact:
             html += f'<p>{explanation}</p>'
-        if stage["result"]:
+        if stage["result"] and not (inline_editor and user["role"] == "student" and stage["state"] in ("todo", "progress")):
             html += ('' if compact else f'<h3>{"Описание проекта" if number == 5 else "Результат этапа"}</h3>') + f'<p class="stage-text" tabindex="0" aria-label="Текст результата этапа {number}">{escape(stage["result"])}</p>'
         if safe_web_url(stage["presentation_url"]):
             html += f'<p><a class="action-link" href="{escape(stage["presentation_url"], quote=True)}" target="_blank" rel="noopener noreferrer">Открыть презентацию {icon('external')}</a></p>'
@@ -203,16 +203,19 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
         reviewer = f'<p>{"Учитель предыдущей сдачи" if stage["state"] == "review" else "Учитель"}: {escape(stage["reviewer_name"])}</p>' if stage.get('reviewer_name') else ''
         comment_html = ''
         if stage["teacher_comment"]:
-            heading = 'Замечание к предыдущей сдаче. Новая версия ещё не проверена.' if stage['state'] == 'review' else 'Комментарий учителя:'
+            heading = 'Новая версия ещё не проверена. Замечание:' if stage['state'] == 'review' else 'Комментарий учителя:'
             comment_html = f'<p class="stage-text stage-comment" tabindex="0">{heading} {escape(stage["teacher_comment"])}</p>'
         elif stage['state'] == 'done' or stage_needs_revision(stage):
-            comment_html = '<p>Комментарий не указан. При необходимости уточните решение у учителя проекта.</p>'
+            comment_html = '<p>Учитель не оставил комментарий.</p>'
         if compact and stage['state'] == 'review' and (reviewer or comment_html):
             html += f'<details class="work-previous-feedback"><summary>Замечание к предыдущей сдаче</summary>{reviewer}{comment_html}</details>'
         else:
             html += reviewer + comment_html
         if stage['state'] == 'done':
-            html += f'<p>Этап {number} принят учителем. {"Все пять этапов приняты." if number == 5 else "Можно продолжить маршрут проекта."} <a href="/project/{stage["project_id"]}">Посмотреть следующий шаг {icon('arrow')}</a></p>'
+            next_url = (f'/next/project/{stage["project_id"]}?stage={current_number}' if inline_editor and current_number
+                        else f'/project/{stage["project_id"]}/preparation' if inline_editor else f'/project/{stage["project_id"]}')
+            next_label = 'К следующему этапу' if current_number else 'К подготовке защиты'
+            html += f'<p><a href="{next_url}">{next_label} {icon('arrow')}</a></p>'
         pid = stage.get('project_id', project_id)
         if user['role'] == 'student' or stage['state'] != 'review':
             html += project_criteria.current_summary(pid, criteria)
@@ -225,7 +228,7 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
             if user["role"] == "student" and stage["state"] in ("todo", "progress"):
                 instructions = ('Сохраните черновик или отправьте готовый результат учителю.' if not stage_needs_revision(stage)
                                 else 'Учитель получит исправленный результат после повторной отправки.')
-                if compact:
+                if compact and not inline_editor:
                     html += f'<details class="pw-editor" {"open" if submitted is not None else ""}><summary data-ui-icon="edit">{"Доработать результат" if stage_needs_revision(stage) else "Редактировать черновик" if stage["result"] else "Добавить результат"}</summary><div class="pw-editor-content"><h2>Результат этапа {number}</h2>'
                     if stage_needs_revision(stage) and stage['teacher_comment']:
                         html += f'<p class="stage-comment">Что исправить: {escape(stage["teacher_comment"])}</p>'
@@ -233,29 +236,29 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
                 result_label = "Выбранная тема" if number == 1 else "Описание проекта" if number == 5 else "Что сделано на этом этапе"
                 html += prefix + f'<label>{result_label}<textarea name="result" rows="5" maxlength="5000">{escape(values.get("result", ""))}</textarea></label>'
                 if number == 5:
-                    html += f'<label>Ссылка на презентацию<input type="url" name="presentation_url" maxlength="2000" placeholder="https://…" value="{escape(values.get("presentation_url", ""), quote=True)}"></label><p>Проверьте, что учитель сможет открыть презентацию по ссылке.</p>'
+                    html += f'<label>Ссылка на презентацию<input type="url" name="presentation_url" maxlength="2000" placeholder="https://…" value="{escape(values.get("presentation_url", ""), quote=True)}"></label><p>Откройте учителю доступ к презентации.</p>'
                 names = ', '.join(escape(name) for name in upload_names[:FILE_COUNT])
                 reselect = (f'<p>Выберите вложения заново: {names}.</p>' if names else '')
                 html += f'''<label>Файлы для сдачи<input type="file" name="attachments" multiple
                     aria-describedby="attachment-help-{number} attachment-error-{number}"
                     data-file-count="{FILE_COUNT}" data-file-limit="{FILE_SIZE}" data-total-limit="{TOTAL_SIZE}"></label>
-                    <p class="work-field-hint" id="attachment-help-{number}">{LIMIT_TEXT} Файлы сохраняются при отправке учителю.</p>
+                    <p class="work-field-hint" id="attachment-help-{number}">{LIMIT_TEXT} Файлы сохраняются при отправке.</p>
                     <p class="attachment-error error" id="attachment-error-{number}" role="alert" hidden></p>
                     {reselect}{project_criteria.student_fields(criteria, submitted, upload_names)}
                     <div class="stage-actions"><button name="action" value="save" data-ui-icon="save">Сохранить черновик</button>
                     <button name="action" value="submit" formenctype="multipart/form-data" {"disabled" if not has_teacher else ""}>Отправить учителю</button></div></form>'''
-                if compact:
+                if compact and not inline_editor:
                     html += '</div></details>'
             elif user["role"] == "teacher" and stage["state"] == "review":
                 comment = submitted.get('teacher_comment', '') if submitted is not None else ''
                 fields = project_criteria.review_fields(pid, criteria, criterion_files, submitted)
-                hint = ('Укажите замечание к критерию или общий комментарий для возврата.' if fields
+                hint = ('Для возврата укажите общий комментарий или замечание к критерию.' if fields
                         else 'Для возврата на доработку комментарий обязателен.')
                 html += '<h4 class="work-decision-heading">Решение по этапу</h4>' + prefix + fields + f'<label>Комментарий учителя<textarea name="teacher_comment" rows="3" maxlength="2000" aria-describedby="review-comment-hint-{number}">{escape(comment)}</textarea></label><p class="work-field-hint" id="review-comment-hint-{number}">{hint}</p><div class="stage-actions"><button name="action" value="accept">{"Согласовать тему" if number == 1 else "Принять этап"}</button><button name="action" value="return" data-ui-icon="return">Вернуть на доработку</button></div></form>'
             else:
-                html += f'<p>{"Ожидается проверка учителя. Пока результат менять нельзя." if stage["state"] == "review" else "Ожидается результат от учеников проекта."}</p>'
+                html += f'<p>{"Результат на проверке." if stage["state"] == "review" else "Ожидается результат от учеников проекта."}</p>'
         pid = stage.get('project_id', project_id)
         if pid is not None:
-            html += f'<p><a class="action-link" href="/project/{pid}/history?work=stage-{number}">История отправок и решений {icon('arrow')}</a></p>'
+            html += f'<p><a class="action-link" href="/project/{pid}/history?work=stage-{number}">История этапа {icon('arrow')}</a></p>'
         html += '</section>'
     return html + ('' if compact else '</div>')

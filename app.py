@@ -139,10 +139,6 @@ def csrf_input():
     return f'<input type="hidden" name="csrf_token" value="{escape(csrf_token(), quote=True)}">'
 
 
-def logout_form():
-    return f'<form method="post" action="/logout" class="logout-form">{csrf_input()}<button type="submit" class="logout" data-ui-icon="logout">Выйти</button></form>'
-
-
 @app.before_request
 def protect_mutations():
     if request.method in ("GET", "HEAD", "OPTIONS") or request.endpoint is None:
@@ -237,7 +233,7 @@ def render_page(html, title=None):
         '<link rel="stylesheet" href="/static/navigation.css?v=20261123-classroom">'
         f'<link rel="stylesheet" href="/static/icon-symbols.css?v={APPEARANCE_VERSION}">'
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
-        '<link rel="stylesheet" href="/static/interface.css?v=20261205-projects">'
+        '<link rel="stylesheet" href="/static/interface.css?v=20261205-profile-link">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">' if authenticated else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -1140,7 +1136,7 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
     switch_label = 'Зарегистрироваться' if is_login else 'Войти'
     auth_form = f'''<form method="post" class="access-form">{csrf_input()}{form_fields}<button type="submit" class="auth-submit" data-ui-icon="arrow" data-pending-label="{pending_label}">{submit_label}</button></form><p class="auth-submit-status" role="status" aria-live="polite"></p>'''
     if is_teacher and not is_login and not teacher_registration_code():
-        auth_form = '<p class="auth-intro">Регистрация учителей пока закрыта. Для получения доступа обратитесь к организатору M-Flow. Если аккаунт уже есть, войдите в него.</p>'
+        auth_form = '<p class="auth-intro">Регистрация учителей пока закрыта. За доступом обратитесь к организатору M-Flow.</p>'
 
     if is_login:
         html = render_template('orb_entry.html', role=role, prefix=prefix, form=auth_form,
@@ -1829,7 +1825,7 @@ def project(project_id, stage_submitted=None, stage_error="", work_mode=False, u
                 </section>
             """
         else:
-            latest_update_html = '<section class="task-report"><h3>Отчёты · 0</h3><p class="t-muted">Отчётов пока нет.</p></section>'
+            latest_update_html = '<section class="task-report"><h3>Отчётов пока нет</h3></section>'
 
         report_form = ""
         if current_user["role"] == "student" and task["assignee_id"] == current_user["id"]:
@@ -1933,7 +1929,7 @@ def project(project_id, stage_submitted=None, stage_error="", work_mode=False, u
                     <div class="task-detail-meta"><span>Ответственный: {assignee_name}</span><span class="task-detail-deadline {deadline_class}">{safe_deadline}</span></div>
                     <p>{stage_html}</p><h3 class="task-description-heading">Что нужно сделать</h3>{description_html}
                     {latest_update_html}{report_form}{edit_control}
-                    <p class="task-stage-rule t-muted">Выполнение задачи не означает принятие этапа учителем.</p>{delete_control}
+                    {delete_control}
                 </div>
             </details>
             <div class="task-card-badges"><span class="task-deadline {deadline_class}">{icon('calendar')} {safe_deadline}</span>
@@ -2737,7 +2733,7 @@ def render_header(user, notification_data=None):
     else:
         count, rows = notification_data
     bell = render_bell(count, rows, csrf_input())
-    return shell_header(user, request.path, bell, logout_form(), query=request.args)
+    return shell_header(user, request.path, bell, query=request.args)
 
 
 @app.route('/notifications')
@@ -3360,11 +3356,14 @@ def project_stage_page(project_id):
         return render_error_page("Нет доступа", "Вы не участвуете в этом проекте.", 403)
     with closing(get_db()) as conn:
         files = request.files.getlist('attachments')
+        number = request.form.get('number', '')
+        editor_url = f'/next/project/{project_id}?stage={number}'
+        inline_editor = number in ('1', '2', '3', '4', '5') and request.form.get('return_to') == editor_url
         try:
             attachments = read_uploads(files) if user['role'] == 'student' and request.form.get('action') == 'submit' else ()
             message = change_stage(conn, project_id, user, request.form, attachments=attachments)
             flash(message)
-            return redirect(board_return(project_id, request.form.get("return_to"), default=f"/project/{project_id}/stages"))
+            return redirect(editor_url if inline_editor else board_return(project_id, request.form.get("return_to"), default=f"/project/{project_id}/stages"))
         except ValueError as exc:
             error = str(exc)
         stages = get_stages(conn, project_id)
@@ -3375,6 +3374,12 @@ def project_stage_page(project_id):
             submitted = None
     unsaved = render_unsaved_result(request.form, user, f'/project/{project_id}/stages') if submitted is None else ''
     upload_names = tuple((file.filename or '')[:150] for file in files if file.filename)
+    if inline_editor:
+        response = app.make_response(app.view_functions['linear_project'](
+            project_id, submitted=submitted, error=error, unsaved=unsaved, upload_names=upload_names))
+        if response.status_code == 200:
+            response.status_code = 400
+        return response
     response = app.make_response(project(project_id, stage_submitted=submitted, stage_error=error,
                                          work_mode=True, unsaved=unsaved, upload_names=upload_names))
     if response.status_code == 200:
@@ -4172,14 +4177,14 @@ def teacher_cabinet():
                     <a href="/teacher" class="back">Сбросить</a>
                 </form></details>
                 <div class="teacher-dashboard-grid">
-                    <section class="teacher-panel review-panel" id="review-queue"><span class="eyebrow">СЛЕДУЮЩИЙ ШАГ</span><h2>Очередь работ</h2>{queue_html}</section>
-                    <section class="teacher-panel" id="task-attention"><h2>{attention_title}</h2><p class="t-muted">Дедлайны учеников отдельно от ожидания проверки учителем.</p>{attention_html}</section>
+                    <section class="teacher-panel review-panel" id="review-queue"><h2>Очередь работ</h2>{queue_html}</section>
+                    <section class="teacher-panel" id="task-attention"><h2>{attention_title}</h2>{attention_html}</section>
                 </div>
                 {cabinet_shortcuts(teacher=True)}
                 <details class="ds-teacher-projects" id="teacher-projects"><summary>Проекты учеников</summary><div class="section-title"><h2>Проекты</h2>
                     <span class="t-muted">Показано {len(visible_projects)} из {len(overview)}</span></div>
                 {projects_html}</details>
-                <details class="teacher-panel ds-guide"><summary>Как подключиться к проекту</summary><h2>Как подключиться к проекту</h2><p>Создайте одноразовый код, передайте его ученику. Владелец подтверждает конкретный проект, затем вы берёте его на сопровождение. Другие проекты не открываются автоматически.</p><a class="teacher-primary-link" href="/supervision">Руководитель проекта {icon('arrow')}</a></details>
+                <details class="teacher-panel ds-guide"><summary>Как подключиться к проекту</summary><p>Передайте код ученику. Когда владелец проекта примет приглашение, подтвердите сопровождение.</p><a class="teacher-primary-link" href="/supervision">Руководитель проекта {icon('arrow')}</a></details>
             </main>
         </div>
         """

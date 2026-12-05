@@ -73,7 +73,7 @@ def load_focus(conn, user, project):
     defense_returned = step['key'] == 'defense-prepare' and defense['state'] == 'returned'
     comment = current['teacher_comment'] if needs_revision else defense['teacher_comment'] if defense_returned else ''
     if (needs_revision or defense_returned) and not (comment or '').strip():
-        comment = 'Комментарий не указан. Уточни у учителя, что нужно исправить.'
+        comment = 'Комментарий не указан. Уточни у учителя, что исправить.'
     reviewer = current.get('reviewer_name') if needs_revision else defense.get('reviewer_name') if defense_returned else ''
     return dict(project=project, step=step, comment=comment, stages=stages, current=current,
                 assessments=assessments, reviewer=reviewer or '')
@@ -213,9 +213,9 @@ def render_results(result, params, projects):
             html += '</div>'
     else:
         if not counts.get('revision') and not counts.get('review') and counts.get('accepted'):
-            html += '<p class="results-confirmation">Все отправленные работы проверены. Это не завершает оставшиеся этапы и не публикует оценку автоматически.</p>'
+            html += '<p class="results-confirmation">Все отправленные работы проверены.</p>'
         elif set(counts) <= {'draft'}:
-            html += '<p class="t-muted">Ещё ничего не отправлено: сохранение черновика не отправляет работу учителю.</p>'
+            html += '<p class="t-muted">Ещё ничего не отправлено.</p>'
         html += f'<p class="t-muted">Найдено: {result["total"]}. Показано: {len(result["items"])}.</p><div class="results-list">'
         for item in result['items']:
             pid, category, kind = item['project_id'], item['category'], item['kind']
@@ -226,11 +226,11 @@ def render_results(result, params, projects):
             comment = item['comment'] or ''
             feedback = ''
             if category == 'revision':
-                feedback = '<strong>Что исправить</strong><p class="result-comment">' + escape(comment or 'Комментарий не указан. Уточни у учителя, что нужно исправить.') + '</p>'
+                feedback = '<strong>Что исправить</strong><p class="result-comment">' + escape(comment or 'Комментарий не указан. Уточни у учителя, что исправить.') + '</p>'
             elif category == 'review':
                 feedback = '<p>Новая сдача ожидает решения. Пока её нельзя редактировать.</p>'
                 if comment:
-                    feedback += '<details><summary>Комментарий к предыдущей сдаче — не решение по новой версии</summary><p class="result-comment">' + escape(comment) + '</p></details>'
+                    feedback += '<details><summary>Комментарий к предыдущей сдаче</summary><p class="result-comment">' + escape(comment) + '</p></details>'
             elif category == 'accepted':
                 feedback = '<p class="result-comment">' + escape(comment or 'Принято без комментария учителя.') + '</p>'
             elif category == 'draft':
