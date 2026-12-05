@@ -152,7 +152,17 @@ html body.mf-v2 .ui-nav-link {
   display:flex; align-items:center; justify-content:space-between; gap:9px; padding:10px 12px;
   color:var(--mf-muted); border-radius:8px; min-height:44px; line-height:1.35; text-align:left;
 }
-html body.mf-v2 .ui-nav-link .ui-nav-icon { width:18px; height:18px; order:1; flex-basis:18px; margin:0; }
+html body.mf-v2 .ui-sidebar .ui-nav-link { justify-content:flex-start; gap:12px; }
+html body.mf-v2 .ui-nav-link .ui-nav-icon { width:19px; height:19px; flex:0 0 19px; margin:0; }
+html body.mf-v2 .ui-sidebar .ui-nav-link[aria-current] { box-shadow:inset 3px 0 currentColor; background:var(--mf-panel); }
+html body.mf-v2 .ui-sidebar .ui-nav-action { background:var(--mf-action); color:var(--ui-on-action); }
+html body.mf-v2 .ui-sidebar .ui-nav-action .ui-icon { color:inherit; }
+html body.mf-v2 .ui-sidebar .ui-nav-link:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
+.ui-account-avatar { display:inline-grid; place-items:center; flex:0 0 28px; width:28px; height:28px; border-radius:8px; background:var(--mf-action); color:var(--ui-on-action); font-size:14px; font-weight:700; }
+.ui-drawer-identity { display:flex; align-items:center; gap:10px; padding:0 0 16px; margin-bottom:10px; border-bottom:1px solid var(--mf-line); }
+.ui-drawer-identity strong,.ui-drawer-identity small { display:block; overflow-wrap:anywhere; }
+.ui-drawer-identity small { font-size:12px; color:var(--mf-muted); }
+.ui-drawer-tools { margin-top:18px; padding-top:14px; border-top:1px solid var(--mf-line); }
 html body.mf-v2 .ui-nav-link:is(:hover,[aria-current]) { color:var(--mf-text); background:var(--mf-card); }
 html body.mf-v2 .ui-nav-link[aria-current] { font-weight:650; }
 html body.mf-v2 .ui-nav-link[aria-current] .ui-nav-icon { color:var(--mf-accent); }
@@ -161,7 +171,7 @@ html body.mf-v2 .ui-nav-action { color:var(--mf-text); background:var(--mf-card)
 html body.mf-v2 .ui-nav-action .ui-icon { color:var(--mf-accent); }
 @media(min-width:801px) {
   html body.mf-v2 .ui-sidebar .header-actions {
-    position:relative; padding:4px; background:var(--mf-surface); border:1px solid var(--mf-line); border-radius:11px;
+    position:relative; padding:4px 0 12px; background:transparent; border:0; border-bottom:1px solid var(--mf-line); border-radius:0;
   }
   html body.mf-v2 .ui-sidebar :is(.account-menu,.notification-bell) { position:static; }
   html body.mf-v2 .account-menu { flex:1; min-width:0; }

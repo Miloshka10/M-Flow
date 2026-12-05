@@ -37,9 +37,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     view(location.hash === '#my-projects' || location.hash === '#student-results');
     window.addEventListener('hashchange', () => view(location.hash !== '#project-create'));
-    window.addEventListener('popstate', () => view(true));
     document.querySelectorAll('[data-open-project]').forEach(link => link.addEventListener('click', event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
       location.hash = '#project-create';
       view();
       const panel = document.getElementById('project-create');
@@ -62,6 +62,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     search.addEventListener('input', applyFilter);
     filter.addEventListener('change', applyFilter);
+    main.querySelector('[data-clear-projects]').addEventListener('click', () => {
+      search.value = '';
+      filter.value = 'all';
+      applyFilter();
+      search.focus();
+    });
   }
 
   const error = [...document.querySelectorAll('[role="alert"],.error')].some(n => n.textContent.trim());

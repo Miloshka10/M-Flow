@@ -131,3 +131,10 @@ html body.mf-v2 .review-center .rc-mobile-back { display:none; }
   html body.mf-v2 .review-center :is(a.rc-stat[aria-current],a.rc-work[aria-current="true"]) { outline:2px solid Highlight; outline-offset:-3px; border-color:Highlight; }
   html body.mf-v2 .review-center .rc-comment { border-color:CanvasText; }
 }
+
+.review-center .rc-jump { display:inline-flex; align-items:center; min-height:44px; margin-bottom:8px; text-underline-offset:4px; }
+.review-center #review-decision { scroll-margin-block-start:5rem; }
+html body.mf-v2 .review-center .rc-version[data-version="current"] { border-top:3px solid var(--mf-text); background:var(--mf-card); }
+html body.mf-v2 .review-center .rc-version .rc-result { font-size:14px; }
+.review-center .rc-file-notes li { padding-block:8px; overflow-wrap:anywhere; }
+.review-center .rc-work[aria-current="true"] { box-shadow:inset 3px 0 currentColor; }

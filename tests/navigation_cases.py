@@ -166,7 +166,7 @@ class NavigationCases:
         self.assertIn('data-home-step="revise"', focus)
         self.assertIn('Уточни &lt;цель&gt;', focus)
         self.assertIn('class="student-path-step revision" aria-current="step"', focus)
-        self.assertIn('class="btn" href="/project/2/stages#stage-1-result">Доработать результат', focus)
+        self.assertIn('class="btn" href="/project/2/stages#stage-1-result">Открыть замечание', focus)
         self.assertIn('href="/project/2/stages#stage-1-result"', self.client.get('/?project=2').text)
         self.sign_in(3)
         self.post('/project/2/stages', data=dict(number=1, revision=3, action='submit', result='Уточнение'))

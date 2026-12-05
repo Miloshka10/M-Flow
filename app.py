@@ -211,12 +211,16 @@ def render_page(html, title=None):
         auth_assets += ('<link rel="stylesheet" href="/static/orb-entry.css">'
                         '<script src="/static/orb-entry.js" defer></script>')
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
-    dashboard_script = '<script src="/static/dashboard.js?v=20261106-work" defer></script>' if 'id="project-create"' in html else ''
+    dashboard_script = ('<script src="/static/dashboard.js?v=20261106-work" defer></script>'
+                        if 'id="project-create"' in html and 'data-suite-dashboard' not in html else '')
     guard_script = '<script src="/static/form-guard.js?v=20261029" defer></script>' if ' data-guard-draft ' in html else ''
     shell_scripts = ('<script src="/static/navigation.js?v=20261017-fixes" defer></script>'
                      '<script src="/static/interface.js?v=20261115-panel" defer></script>'
                      + guard_script
-                     + '<script src="/static/design-suite.js?v=20261123-classroom" defer></script>') if authenticated else guard_script
+                     + '<script src="/static/design-suite.js?v=20261204-navigation" defer></script>') if authenticated else guard_script
+    workspace_styles = (f'<link rel="stylesheet" href="/static/notifications.css?v={APPEARANCE_VERSION}">'
+                        '<link rel="stylesheet" href="/static/deadlines.css?v=20261118-home-settings">'
+                        if authenticated else '')
     return ('<!doctype html><html lang="ru" data-theme="dark"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>{escape(title) if title is not None else document_title(html)}</title>'
@@ -229,13 +233,12 @@ def render_page(html, title=None):
         '<script src="/static/motion.js?v=20261005-controls" defer></script>'
         '<link rel="stylesheet" href="/static/product-design.css?v=20261118-home-settings">'
         '<link rel="stylesheet" href="/static/graphics.css?v=20261015">'
-        f'<link rel="stylesheet" href="/static/notifications.css?v={APPEARANCE_VERSION}">'
-        '<link rel="stylesheet" href="/static/deadlines.css?v=20261118-home-settings">'
+        + workspace_styles +
         '<link rel="stylesheet" href="/static/navigation.css?v=20261123-classroom">'
         f'<link rel="stylesheet" href="/static/icon-symbols.css?v={APPEARANCE_VERSION}">'
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
-        '<link rel="stylesheet" href="/static/interface.css?v=20261118-home-settings">'
-        '<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">'
+        '<link rel="stylesheet" href="/static/interface.css?v=20261205-sidebar">'
+        + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">' if authenticated else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
             + f'<a class="skip-link" href="#{skip_target}">К содержимому</a>' + html
@@ -1526,7 +1529,7 @@ def index():
     messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(message)}</div>'
                        for category, message in get_flashed_messages(with_categories=True))
     return render_page(PAGE_STYLE + '<link rel="stylesheet" href="/static/student-results.css?v=20261015">'
-                       + '<link rel="stylesheet" href="/static/student-home.css?v=20261118">'
+                       + '<link rel="stylesheet" href="/static/student-home.css?v=20261204">'
                        + student_dashboard(projects, csrf_token(), header, messages, results, focus,
                                            any(key.startswith("result_") for key in request.args), groups=groups,
                                            project_states=project_states, today=today, class_assignments=home_assignments))
@@ -4016,7 +4019,7 @@ def teacher_review_center():
     if error and not selected:
         body = f'<p class="error" role="alert">{escape(error)}</p><aside class="rc-comment"><h2>Ваш комментарий не сохранён</h2><p class="rc-result">{escape(request.form.get("teacher_comment", ""))}</p></aside>' + body
     messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(text)}</div>' for category, text in get_flashed_messages(with_categories=True))
-    return render_page(PAGE_STYLE + project_criteria.STYLE + '<link rel="stylesheet" href="/static/review-center.css?v=submission-analysis">'
+    return render_page(PAGE_STYLE + project_criteria.STYLE + '<link rel="stylesheet" href="/static/review-center.css?v=review-decision">'
                        + f'<div class="container workspace">{render_header(user)}<main class="review-center">{messages}{body}</main></div>',
                        title='Центр проверки · M-Flow'), status
 
@@ -4141,7 +4144,8 @@ def teacher_cabinet():
             <main>
                 <section class="teacher-hero workspace-hero">
                     <h1>Кабинет учителя</h1>
-                    <a class="btn" href="/supervision">{icon('link')} Подключить проект</a>
+                    {('<a class="btn" href="/teacher/review">' + icon('review') + ' Проверить работы</a>') if review_count else ''}
+                    <a class="{'action-link' if review_count else 'btn'}" href="/supervision">{icon('link')} Подключить проект</a>
                 </section>
                 {messages}
                 <div class="t-stats">

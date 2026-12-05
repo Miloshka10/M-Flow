@@ -216,8 +216,14 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
     result = record.get('result', '') if item['kind'] == 'stage' else record.get('description', '')
     url = record.get('presentation_url', '') if item['kind'] == 'stage' else record.get('video_url', '')
     previous = context.get('previous')
+    decision = context.get('decision')
+    comment = decision['comment'] if decision else record.get('teacher_comment')
+    if comment:
+        html += f'<aside class="rc-comment"><h3>Замечание к предыдущей сдаче</h3><p class="rc-result">{escape(comment)}</p><p class="rc-hint">Новая версия ещё не проверена.{(" Решение: " + escape(decision["actor_name"]) + " · " + format_timestamp(decision["recorded_at"])) if decision else " Ранее сохранённое замечание; точная история неизвестна."}</p></aside>'
     current_files, previous_files = context.get('current_files', ()), context.get('previous_files', ())
     current_attachments = render_attachments(pid, current_files, other_files=previous_files if previous else None)
+    if record['state'] in ('review', 'submitted'):
+        html += '<a class="rc-jump" href="#review-decision">Перейти к решению ↓</a>'
     html += '<div class="rc-section"><h3>' + ('Сравнение отправок' if previous else 'Текущая работа') + '</h3>'
     if previous:
         previous_attachments = render_attachments(pid, previous_files, other_files=current_files, previous=True)
@@ -227,16 +233,12 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
     html += '</div>'
     open_notes = context.get('open_notes', ())
     if open_notes:
-        html += f'<details class="rc-history"><summary>Открытые замечания к файлам · {len(open_notes)}</summary><ul>'
+        html += f'<details class="rc-history rc-file-notes" open><summary>Открытые замечания к файлам · {len(open_notes)}</summary><ul>'
         for note in open_notes:
             target = material_note_url(pid, note['attachment_id'], note['page'], note['id'])
             html += (f'<li><a href="{target}">{escape(note["filename"])} · стр. {note["page"]} · '
                      f'сдача №{note["attempt"]}</a><p class="rc-result">{escape(note["message"])}</p></li>')
         html += '</ul></details>'
-    decision = context.get('decision')
-    comment = decision['comment'] if decision else record.get('teacher_comment')
-    if comment:
-        html += f'<aside class="rc-comment"><h3>Замечание к предыдущей сдаче</h3><p class="rc-result">{escape(comment)}</p><p class="rc-hint">Новая версия ещё не проверена.{(" Решение: " + escape(decision["actor_name"]) + " · " + format_timestamp(decision["recorded_at"])) if decision else " Ранее сохранённое замечание; точная история неизвестна."}</p></aside>'
     html += f'<div class="rc-detail-links"><a class="action-link" href="/project/{pid}/history?work={work}">{icon("history")} Вся история этой работы</a></div>'
     criteria = ''.join(f'<li>{escape(label)} <span>до {maximum}</span></li>' for _, label, maximum in CRITERIA)
     html += f'<details class="rc-history"><summary>Критерии итоговой оценки</summary><p class="rc-hint">Ориентир для обратной связи. Итоговые баллы каждого ученика выставляются отдельно, максимум {MAX_SCORE}.</p><ul class="rc-criteria">{criteria}</ul><a class="action-link" href="/project/{pid}/assessment">Перейти к личным оценкам {icon("arrow")}</a></details>'
@@ -250,7 +252,7 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
     if editable:
         value = submitted.get('teacher_comment', '') if submitted is not None and same_version else ''
         html += f'''<form class="rc-decision" method="post" action="{escape(center_url(params, item['key'], detail=True), quote=True)}" data-guard-draft data-draft-unsaved="{int(bool(value))}">
-            <h3>Ваше решение</h3><input type="hidden" name="csrf_token" value="{escape(token, quote=True)}"><input type="hidden" name="revision" value="{record['revision']}">'''
+            <h3 id="review-decision" tabindex="-1">Ваше решение</h3><input type="hidden" name="csrf_token" value="{escape(token, quote=True)}"><input type="hidden" name="revision" value="{record['revision']}">'''
         if item['kind'] == 'stage':
             html += f'<input type="hidden" name="number" value="{record["number"]}">'
         fields = project_criteria.review_fields(pid, context.get('criteria', ()), current_files,

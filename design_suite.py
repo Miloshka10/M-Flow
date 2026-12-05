@@ -49,7 +49,7 @@ def cabinet_shortcuts(teacher=False):
     ])
     return '<nav class="cabinet-shortcuts ds-home-only" aria-label="Быстрый переход">' + ''.join(
         f'<a class="cabinet-shortcut" href="{href}"><div><strong>{escape(title)}</strong><p>{escape(description)}</p></div>'
-        f'<span class="cabinet-shortcut-arrow">{icon("arrow")}</span>'
+        f'<span class="cabinet-shortcut-arrow">{icon(art)}</span>'
         f'<img src="/static/illustrations/cabinet/{art}.png" alt="" width="316" height="198" loading="lazy"></a>'
         for title, description, href, art in items
     ) + '</nav>'

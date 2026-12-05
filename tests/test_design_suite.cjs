@@ -29,7 +29,7 @@ function run(document, location = {hash: ''}) {
 run({body: {hasAttribute: () => false}, querySelector() { throw Error('Anonymous page queried'); }});
 
 // Hash navigation, searching and status filtering must work together.
-const search = element({value: ''}), filter = element({value: 'all'});
+const search = element({value: '',focus(){this.focused=true;}}), filter = element({value: 'all'}), clear = element();
 const cards = [element({dataset: {projectName: 'Умная теплица', projectTone: 'revision'}}),
   element({dataset: {projectName: 'Карта школы', projectTone: 'review'}})];
 const empty = element(), results = element({open: false});
@@ -39,7 +39,7 @@ const heading = element({dataset:{homeTitle:'Привет, ученик.'},focus
 const context = element();
 const createLink=element(),createPanel=element({open:false,scrollIntoView(){}}),createName=element({focus(){this.focused=true;}});
 const main = element({dataset: {suiteView: 'home'},
-  querySelector: selector => ({'#dashboard-title':heading,'.ds-project-tools': tools, '.home-details': results, '[data-project-empty]': empty})[selector],
+  querySelector: selector => ({'#dashboard-title':heading,'.ds-project-tools': tools, '.home-details': results, '[data-project-empty]': empty,'[data-clear-projects]':clear})[selector],
   querySelectorAll: selector => selector === '[data-project-url]' ? [projectLink] : cards});
 const location = {hash: '#my-projects'};
 const document = {title:'Привет, ученик. — M-Flow',body: {hasAttribute: () => true, dataset: {}},
@@ -57,25 +57,29 @@ search.value = '  ТЕПЛИЦА  '; search.handlers.input();
 assert.deepEqual(cards.map(card => card.hidden), [false, true]);
 filter.value = 'review'; filter.handlers.change();
 assert.equal(empty.hidden, false);
+clear.handlers.click();
+assert.equal(search.focused,true);
+assert.deepEqual(cards.map(card=>card.hidden),[false,false]);
+filter.value='review';
 search.value = ''; search.handlers.input();
 assert.deepEqual(cards.map(card => card.hidden), [true, false]);
 location.hash = '#student-results'; window.handlers.hashchange();
 assert.equal(main.dataset.suiteView, 'results'); assert.equal(results.open, true);
 assert.equal(heading.textContent,'Мои результаты');assert.equal(heading.focused,true);
 assert.equal(context.textContent,'Мои результаты');
-location.hash = ''; window.handlers.popstate();
+location.hash = ''; window.handlers.hashchange();
 assert.equal(main.dataset.suiteView, 'home');
 assert.equal(projectLink.href, '/?project=2#home-project');
 assert.equal(heading.textContent,'Привет, ученик.');
 assert.equal(document.title,'Привет, ученик. — M-Flow');
 heading.focused=false;
-createLink.handlers.click({});
+createLink.handlers.click({preventDefault() {}});
 assert.equal(location.hash,'#project-create');assert.equal(createPanel.open,true);
 assert.equal(main.dataset.suiteView,'projects');assert.equal(heading.textContent,'Мои проекты');
 assert.equal(context.textContent,'Мои проекты');assert.equal(createName.focused,true);
 window.handlers.hashchange();
 assert.equal(heading.focused,false,'The hash event must keep focus in the visible create field');
-location.hash='';window.handlers.popstate();
+location.hash='';window.handlers.hashchange();
 assert.equal(main.dataset.suiteView,'home');
 createLink.handlers.click({ctrlKey:true});
 assert.equal(location.hash,'','Modified links keep native navigation');
