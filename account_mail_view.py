@@ -169,7 +169,7 @@ def profile_panel(user, projects_count, email, token, message='', error='', read
         {state_badge(mail['label'], mail['tone'])}{addresses}<p class="profile-muted"><strong>{mail['title']}</strong><br>{mail['text']}</p>
         <a class="btn secondary" href="/profile/email">{mail['action']}</a></section></div>
         <details id="change-password" class="account-access-layout account-password-layout access-password-section" {"open" if error else ""}><summary>{icon("settings")}<span><strong>Смена пароля</strong></span>{icon("chevron")}</summary>
-        <section class="account-security-panel" data-account-form><p class="account-section-intro">Смена пароля завершит другие сеансы.</p>{error_html}
+        <section class="account-security-panel" data-account-form><p class="account-section-intro">Текущий сеанс сохранится. Остальные завершатся.</p>{error_html}
         <form method="post" class="access-form"><input type="hidden" name="csrf_token" value="{escape(token, quote=True)}">
         {password_control('old-password', 'old_password', 'Старый пароль', 'current-password')}
         {password_control('new-password', 'new_password', 'Новый пароль', 'new-password', ' minlength="8" maxlength="256"', 'От 8 до 256 символов')}

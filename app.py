@@ -1136,7 +1136,7 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
     switch_label = 'Зарегистрироваться' if is_login else 'Войти'
     auth_form = f'''<form method="post" class="access-form">{csrf_input()}{form_fields}<button type="submit" class="auth-submit" data-ui-icon="arrow" data-pending-label="{pending_label}">{submit_label}</button></form><p class="auth-submit-status" role="status" aria-live="polite"></p>'''
     if is_teacher and not is_login and not teacher_registration_code():
-        auth_form = '<p class="auth-intro">Для доступа учителя обратитесь к организатору M-Flow.</p>'
+        auth_form = '<p class="auth-intro">Регистрация учителей пока закрыта. За доступом обратитесь к организатору M-Flow.</p>'
 
     if is_login:
         html = render_template('orb_entry.html', role=role, prefix=prefix, form=auth_form,

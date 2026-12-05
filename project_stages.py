@@ -203,7 +203,7 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
         reviewer = f'<p>{"Учитель предыдущей сдачи" if stage["state"] == "review" else "Учитель"}: {escape(stage["reviewer_name"])}</p>' if stage.get('reviewer_name') else ''
         comment_html = ''
         if stage["teacher_comment"]:
-            heading = 'К предыдущей сдаче:' if stage['state'] == 'review' else 'Комментарий учителя:'
+            heading = 'Новая версия ещё не проверена. Замечание:' if stage['state'] == 'review' else 'Комментарий учителя:'
             comment_html = f'<p class="stage-text stage-comment" tabindex="0">{heading} {escape(stage["teacher_comment"])}</p>'
         elif stage['state'] == 'done' or stage_needs_revision(stage):
             comment_html = '<p>Учитель не оставил комментарий.</p>'

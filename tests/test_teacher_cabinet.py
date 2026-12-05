@@ -1046,8 +1046,8 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
                     self.assertNotIn('href="/logout"', page.text)
                     for form in parsed.forms:
                         self.assertEqual(form['tokens'], [parsed.meta] if form['method'] == 'post' else [])
-                    if path != '/profile':  # Profile has a back link, not a header.
-                        self.assertTrue(any(f['action'] == '/logout' for f in parsed.forms))
+                    self.assertEqual(sum(f['action'] == '/logout' for f in parsed.forms),
+                                     int(path == '/profile'))
         for path in ('/login', '/register', '/teacher/login', '/teacher/register'):
             page = FormTokens(self.client.get(path).text)
             self.assertTrue(page.meta)

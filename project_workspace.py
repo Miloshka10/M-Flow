@@ -71,7 +71,7 @@ def next_step(stages, role, owner, has_teacher, defense, has_published=False):
     if defense['state'] == 'submitted':
         return step('defense-wait', 'Этапы приняты, защита на проверке', 'Запись ожидает решения учителя. Принятые этапы не означают, что защита и оценивание завершены.', 'defense', 'Посмотреть состояние защиты')
     return step('assessment', 'Этапы и видеозащита приняты', 'Твои опубликованные баллы доступны в оценивании.' if has_published else
-                'Учитель ещё не опубликовал оценки.', 'assessment', 'Посмотреть свои оценки')
+                'Опубликованной оценки пока нет.', 'assessment', 'Посмотреть свои оценки')
 
 
 def render_team_map(project_id, name, members, tasks, today):
