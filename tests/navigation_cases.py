@@ -70,10 +70,11 @@ class NavigationCases:
                     self.assertEqual(page.status_code, 200)
                     self.assertIn('class="mf-v2 ui-authenticated"', page.text)
                     self.assertEqual(page.text.count('/static/interface.css'), 1)
-                    self.assertEqual(page.text.count('id="account-panel"'), 1)
+                    self.assertEqual(page.text.count('class="ui-profile-link" href="/profile"'), 1)
+                    self.assertNotIn('id="account-panel"', page.text)
                     ids = re.findall(r'(?<![-\w])id="([^"]+)"', page.text)
                     self.assertEqual(len(ids), len(set(ids)), 'Deep-link and form targets must be unique')
-                    self.assertIn('action="/logout"', page.text)
+                    self.assertEqual(page.text.count('action="/logout"'), int(path == '/profile'))
                     self.assertIn('data-interface-shell=', page.text)
             self.assertEqual(self.database_snapshot(), before)
 
@@ -101,19 +102,22 @@ class NavigationCases:
         return page.text[start:].split('<section class="workspace-projects"')[0]
 
     def test_navigation_roles_and_post_logout_remain_accessible(self):
-        for uid, label, home in ((3, 'Мои проекты', '/'), (1, 'Кабинет', '/teacher')):
+        for uid, label, home, login in ((3, 'Мои проекты', '/', '/login'),
+                                        (1, 'Кабинет', '/teacher', '/teacher/login')):
             self.sign_in(uid)
             page = self.client.get(home).text
             header = page.split('<header class="main-header')[1].split('</header>')[0]
-            for text in (label, 'Учебные группы', 'Мой аккаунт', 'Меню', 'Мой профиль',
-                         '/settings', 'action="/logout"', 'csrf_token', 'aria-controls="account-panel"'):
+            for text in (label, 'Учебные группы', 'Меню', 'Мой профиль', '/settings',
+                         'class="ui-profile-link" href="/profile"'):
                 self.assertIn(text, header)
-            for text in ('class="avatar"', 'href="/supervision"'):
+            for text in ('class="avatar"', 'href="/supervision"', 'action="/logout"', 'class="account-menu"'):
                 self.assertNotIn(text, header)
-            trigger = header.split('<details class="account-menu">')[1].split('</summary>')[0]
-            self.assertNotIn('⌄', trigger)
+            profile = self.client.get('/profile').text
+            self.assertIn('Выйти из аккаунта', profile)
             self.assertEqual(self.client.get('/logout').status_code, 405)
             self.assertEqual(self.client.post('/logout').status_code, 400)
+            self.assertEqual(self.post('/logout').location, login)
+            self.assertNotEqual(self.client.get('/profile').status_code, 200)
 
     def test_teacher_cabinet_link_is_current_on_both_home_routes(self):
         self.sign_in(1)

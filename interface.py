@@ -120,7 +120,7 @@ def project_art():
         </svg></div>'''
 
 
-def shell_header(user, path, bell, logout, query=None):
+def shell_header(user, path, bell, query=None):
     teacher = user['role'] == 'teacher'
     home = '/teacher' if teacher else '/'
     current = ('review' if path == '/teacher/review' else 'groups' if path.startswith('/groups') else 'team' if path.startswith(('/teams', '/skills'))
@@ -145,11 +145,12 @@ def shell_header(user, path, bell, logout, query=None):
     logo = f'<a href="{home}" class="brand" aria-label="M-Flow — на главную">M-Flow<span class="ui-brand-dot">.</span></a>'
     secondary = ''.join(f'<a class="ui-nav-link" href="/{key}"'
                         + (' aria-current="page"' if current == key else '')
-                        + f'>{icon("overview" if key == "next" else key, navigation=True)}<span>{label}</span></a>' for key, label in [('next', 'Обзор проектов'), ('profile', 'Мой профиль'), ('settings', 'Настройки')])
+                        + f'>{icon("overview" if key == "next" else key, navigation=True)}<span>{label}</span></a>' for key, label in [('next', 'Редактор проектов'), ('profile', 'Мой профиль'), ('settings', 'Настройки')])
     new_project = (f'<a class="ui-nav-link ui-nav-action" href="{project_home}#project-create">'
                    f'{icon("plus", navigation=True)}<span>Новый проект</span></a>' if not teacher else '')
     name = escape(user['username'])
     avatar = f'<span class="ui-account-avatar" aria-hidden="true">{escape(user["username"][:1].upper())}</span>'
+    profile_current = ' aria-current="page"' if current == 'profile' else ''
     return f'''<header class="main-header simple-header ui-sidebar" data-interface-shell="{user['role']}">
         <div class="ui-header-start"><details class="ui-mobile-menu">
             <summary aria-controls="ui-mobile-panel">{icon('menu')}<span>Меню</span></summary>
@@ -158,11 +159,8 @@ def shell_header(user, path, bell, logout, query=None):
             <nav aria-label="Мобильные разделы">{links()}</nav><nav class="ui-drawer-tools" aria-label="Действия и аккаунт">{new_project}{secondary}</nav></div>
             <button class="ui-mobile-backdrop" type="button" data-close-navigation aria-label="Закрыть навигацию"></button>
         </details>{logo}</div>
-        <div class="header-actions"><details class="account-menu">
-            <summary aria-controls="account-panel" aria-label="Мой аккаунт">{avatar}
-                <span class="ui-account-name"><strong>{name}</strong><small>{role}</small></span></summary>
-            <div class="account-panel" id="account-panel"><div class="account-identity"><strong>{name}</strong><small>{role}</small></div>
-            <a href="/profile">{icon('profile')}Мой профиль</a><a href="/settings">{icon('settings')}Настройки</a>{logout}</div></details>{bell}{theme_button()}</div>
+        <div class="header-actions"><a class="ui-profile-link" href="/profile" aria-label="Мой профиль"{profile_current}>{avatar}
+            <span class="ui-account-name"><strong>{name}</strong><small>{role}</small></span></a>{bell}{theme_button()}</div>
         <nav class="ui-primary-nav" aria-label="Основные разделы">{links()}</nav>
         <nav class="ui-sidebar-bottom" aria-label="Аккаунт">{new_project}{secondary}</nav>
         <div class="ui-sidebar-brand">{logo}</div>

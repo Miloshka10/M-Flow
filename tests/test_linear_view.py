@@ -114,10 +114,23 @@ class LinearViewTests(unittest.TestCase):
             self.assertIn('&lt;script&gt;', page)
             self.assertIn('data-selected="0"', page)
 
+    def test_inline_editor_keeps_saved_and_invalid_work_in_context(self):
+        self.sign_in()
+        target = '/next/project/2?stage=1'
+        form = dict(number='1', revision='0', action='save', result='Черновик', return_to=target)
+        self.assertEqual(self.fixture.post('/project/2/stages', data=form).location, target)
+        form.update(revision='1', action='submit', result='')
+        response = self.fixture.post('/project/2/stages', data=form)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('ln-stage-editor', response.text)
+        self.assertIn('role="alert"', response.text)
+        self.assertIn('name="result"', response.text)
+
     def test_existing_forms_and_csrf_are_used_without_role_switching(self):
         self.sign_in()
         page = self.client.get('/next/project/2').text
-        self.assertIn('/project/2/stages?view_stage=1#stage-1-result', page)
+        self.assertIn('action="/project/2/stages"', page)
+        self.assertIn('name="return_to" value="/next/project/2?stage=1"', page)
         self.assertIn('name="csrf_token" value="test-form-token"', page)
         self.assertNotIn('Я учитель', page)
         self.assertNotIn('Алексей Морозов', page)

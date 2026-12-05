@@ -126,7 +126,7 @@ def notification_target(row):
 
 def render_items(rows, token):
     if not rows:
-        return '<p class="notification-empty">Пока нет уведомлений. Здесь появятся новые сдачи и результаты проверок.</p>'
+        return '<p class="notification-empty">Уведомлений пока нет.</p>'
     items = []
     for row in rows:
         unread = row['read_at'] is None

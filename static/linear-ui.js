@@ -18,6 +18,7 @@ function rememberSelection(key, value) {
 function selectStage(index, navigate = true) {
   if (!availableStage(index) || (navigate && index === currentStage)) return;
   currentStage = index;
+  updateStageScopes(index);
   document.querySelectorAll('[data-stage-panel],[data-stage-info],[data-stage-quick]').forEach(el => {
     el.hidden = Number(el.dataset.stagePanel ?? el.dataset.stageInfo ?? el.dataset.stageQuick) !== index;
   });
@@ -119,3 +120,35 @@ if (search) {
     empty.hidden = projects.some(project => !project.hidden);
   });
 }
+
+const focusButton = document.querySelector('.studio-focus');
+if (focusButton) {
+  const desk = focusButton.closest('.student-studio');
+  const setFocusMode = enabled => {
+    desk.classList.toggle('focus-mode', enabled);
+    focusButton.setAttribute('aria-pressed', String(enabled));
+  };
+  focusButton.hidden = false;
+  try { setFocusMode(sessionStorage.getItem('mflow-desk-focus') === '1'); } catch {}
+  focusButton.addEventListener('click', () => {
+    const enabled = !desk.classList.contains('focus-mode');
+    setFocusMode(enabled);
+    try { sessionStorage.setItem('mflow-desk-focus', enabled ? '1' : '0'); } catch {}
+  });
+}
+
+function updateStageScopes(index) {
+  document.querySelectorAll('[data-stage-scope]').forEach(select => {
+    const panel = select.closest('[data-tab-panel]');
+    const entries = [...panel.querySelectorAll('[data-entry-stage]')];
+    entries.forEach(entry => {
+      entry.hidden = select.value === 'stage' && Number(entry.dataset.entryStage) !== index + 1;
+    });
+    panel.querySelector('[data-scope-empty]').hidden = entries.some(entry => !entry.hidden);
+  });
+}
+
+document.querySelectorAll('[data-stage-scope]').forEach(select => {
+  select.closest('label').hidden = false;
+  select.addEventListener('change', () => updateStageScopes(currentStage));
+});

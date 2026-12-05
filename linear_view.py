@@ -4,15 +4,16 @@ from contextlib import closing
 from html import escape
 import json
 
-from flask import request
+from flask import get_flashed_messages, request
+import project_criteria
+from submission_attachments import attachment_metadata
 from interface import APPEARANCE_VERSION, appearance_assets, icon, theme_button
 from deadlines import format_timestamp
-from material_links import safe_web_url
-from project_stages import get_stages, stages_from_rows, stage_summary, stage_needs_revision
+from project_stages import get_stages, stages_from_rows, stage_summary, stage_needs_revision, render_stages, STAGE_DESCRIPTIONS
 from work_history import event_context, recent_history, EVENTS
 
 NAMES = ('Тема', 'Работа 1', 'Работа 2', 'Работа 3', 'Документы')
-SCRIPT_VERSION = '20261111-workflow'
+SCRIPT_VERSION = '20261205-studio'
 
 
 def stage_status(stage):
@@ -37,12 +38,13 @@ def document(title, body):
     return (f'<!doctype html><html lang="ru" data-theme="dark"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{escape(title)} — M-Flow</title>{appearance_assets()}'
-            f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}">'
+            f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}-studio">'
+            '<script defer src="/static/form-guard.js"></script>'
             f'<script type="module" src="/static/linear-ui.js?v={SCRIPT_VERSION}"></script></head>'
             f'<body data-linear-view><a class="skip-link" href="#linear-main">Перейти к содержанию</a>{body}</body></html>')
 
 
-def sidebar(user, projects, token, pid=None, stages=None, selected=0, tab='result'):
+def sidebar(user, projects, pid=None, stages=None, selected=0, tab='result'):
     links = ''.join(f'<a class="lx-nav-row" href="/next/project/{p["id"]}" '
                     f'data-active="{str(p["id"] == pid).lower()}">{icon("folder")}<span>{escape(p["name"])}</span></a>' for p in projects)
     steps = ''
@@ -59,9 +61,9 @@ def sidebar(user, projects, token, pid=None, stages=None, selected=0, tab='resul
                f'<a class="lx-nav-row" href="{"/teacher#review-queue" if user["role"] == "teacher" else "/teams"}">{icon("review" if user["role"] == "teacher" else "team")}<span>{"Все проверки" if user["role"] == "teacher" else "Команды"}</span></a>'
                f'<a class="lx-nav-row" href="/groups">{icon("groups")}<span>Учебные группы</span></a></nav>{steps}'
                f'<div class="lx-nav-group"><span class="lx-nav-label">Мои проекты</span>{links or "<p class=lw-muted>Проектов пока нет</p>"}</div></div>'
-               f'<div class="lx-sidebar-bottom"><a class="lx-nav-row" href="{home}">{icon("home")} Рабочий стол</a>'
+               f'<div class="lx-sidebar-bottom"><a class="lx-nav-row" href="{home}">{icon("home")} {"Кабинет" if user["role"] == "teacher" else "Главная"}</a>'
                f'<a class="lx-sidebar-account" href="/profile"><span class="lx-avatar">{escape(user["username"][:2].upper())}</span><span>{escape(user["username"])}</span></a>'
-               f'<form action="/logout" method="post"><input type="hidden" name="csrf_token" value="{escape(token, quote=True)}"><button class="lx-nav-row" type="submit">Выйти</button></form></div>')
+               '</div>')
     return (f'<aside class="lx-sidebar" aria-label="Навигация">{content}</aside>'
             '<button class="ln-menu-button lx-icon-button" data-open-nav aria-label="Открыть навигацию">' + icon('menu') + '</button>'
             f'<dialog class="ln-nav-dialog" aria-label="Навигация"><button class="ln-close lx-icon-button" data-close-nav aria-label="Закрыть навигацию">{icon("close")}</button>{content}</dialog>')
@@ -84,42 +86,86 @@ def orbit(stages, selected, pid):
             f'<nav class="po-stages" aria-label="Этапы структуры">{steps}</nav></figure>')
 
 
-def project_page(user, projects, project, stages, tasks, history, members, token, selected):
+def student_stage_tools(pid, number, tasks, files, student_id):
+    stage_tasks = [task for task in tasks if task['stage_number'] == number]
+    mine = [task for task in stage_tasks if task['assignee_id'] == student_id and task['status'] != 'done']
+    task_links = ''.join(
+        f'<li><a href="/project/{pid}?view_stage={number}#task-{task["id"]}">{icon("tasks")}{escape(task["title"])}</a></li>'
+        for task in mine[:4])
+    file_links = ''.join(
+        f'<li><a href="/project/{pid}/attachments/{file["id"]}/preview">{icon("folder")}{escape(file["filename"])}</a></li>'
+        for file in files)
+    return (f'<section class="studio-tool"><h2>Мои задачи <small>{len(mine)}</small></h2>'
+            + (f'<ul>{task_links}</ul>' if mine else '<p>На этом этапе задач нет.</p>')
+            + f'<a class="studio-tool-link" href="/project/{pid}?view_stage={number}&amp;stage={number}#task-board">Задачи этапа {icon("arrow")}</a></section>'
+            + '<section class="studio-tool"><h2>Материалы последней сдачи</h2>'
+            + (f'<ul>{file_links}</ul>' if files else '<p>Вложений пока нет.</p>')
+            + '</section>')
+
+
+def project_page(user, projects, project, stages, tasks, history, members, token, selected, criteria, files, *, submitted=None, error="", unsaved="", upload_names=()):
     pid, name = project['id'], project['name']
     model = stage_model(stages)
     initial_tab = request.args.get('tab', 'result')
     if initial_tab not in ('result', 'tasks', 'history'):
         initial_tab = 'result'
-    panels, properties, quick_actions = [], [], []
+    student = user['role'] == 'student'
+    panels, properties = [], []
+    has_teacher = any(member['role'] == 'teacher' for member in members)
+    messages = ''.join(f'<p class="ln-saved" role="status">{escape(message)}</p>' for message in get_flashed_messages())
     for i, stage in enumerate(stages):
+        number = i + 1
         status = model[i]['status']
-        # A teacher does not receive an unsubmitted draft in this presentation.
-        visible = status != 'locked' and (user['role'] == 'student' or status in ('review', 'done'))
-        text = stage['result'] if visible else ''
-        resource = (f'<a class="lw-result-link" href="{escape(stage["presentation_url"], quote=True)}" target="_blank" rel="noopener noreferrer">Презентация {icon("external")}</a>'
-                    if visible and safe_web_url(stage['presentation_url']) else '')
-        panels.append(f'<article class="lw-result" data-stage-panel="{i}" {"hidden" if i != selected else ""}><h2>{NAMES[i]}</h2><p>{escape(text) if text else "Этап пока закрыт." if status == "locked" else "Результат ещё не отправлен." if user["role"] == "teacher" else "Добавьте результат в редакторе этапа."}</p>{resource}</article>')
-        action = ''
-        if status != 'locked':
-            action = f'<a class="lw-button {"lw-button-primary" if status in ("progress", "returned", "review") else ""}" href="/project/{pid}/stages?view_stage={i+1}#stage-{i+1}-result">{"Проверить результат" if user["role"] == "teacher" and status == "review" else "Доработать" if status == "returned" and user["role"] == "student" else "Открыть редактор" if user["role"] == "student" and status == "progress" else "Открыть этап"}</a>'
-        if (user['role'] == 'student' and status in ('progress', 'returned')) or (user['role'] == 'teacher' and status == 'review'):
-            quick_label = 'Проверить' if user['role'] == 'teacher' else 'Доработать' if status == 'returned' else 'Редактор'
-            quick_actions.append(f'<a class="lw-button lw-button-primary ln-compact-action" data-stage-quick="{i}" {"hidden" if i != selected else ""} href="/project/{pid}/stages?view_stage={i+1}#stage-{i+1}-result">{quick_label}</a>')
-        comment = escape(stage['teacher_comment'] or ('Результат у учителя.' if status == 'review' else 'Здесь появится обратная связь учителя.'))
-        properties.append(f'<div data-stage-info="{i}" {"hidden" if i != selected else ""}><h2 class="ln-inspector-title">Сведения</h2><dl class="lw-properties"><div><dt>Статус</dt><dd>{status_name(status)}</dd></div><div><dt>Этап</dt><dd>{i+1} / 5 · {NAMES[i]}</dd></div><div><dt>Обновлено</dt><dd>{format_timestamp(stage["updated_at"])}</dd></div></dl><section class="lw-review-panel"><div class="lw-review-panel-header">Обратная связь</div><div class="lw-review-panel-body"><p>{comment}</p>{action}</div></section></div>')
-    task_rows = ''.join(f'<a class="ln-task" href="/project/{pid}?view_stage={t["stage_number"] or selected+1}#task-{t["id"]}">{icon("check" if t["status"] == "done" else "tasks")}<span>{escape(t["title"])}<small>{escape(t["assignee_name"] or "Не назначен")}</small></span><small>{escape({"done":"Готово","progress":"В работе","todo":"К выполнению"}.get(t["status"],t["status"]))}</small></a>' for t in tasks)
-    events = ''.join(f'<article class="ln-event"><span>{icon("history")}</span><div><strong>{escape(EVENTS.get(row["event"], "Обновление"))}</strong>'
+        if status == 'locked':
+            content = f'<p>Этап откроется после принятия этапа {i}.</p>'
+        elif user['role'] == 'teacher' and status in ('progress', 'returned'):
+            content = '<p>Ученики ещё не сдали этап.</p>'
+            if stage['teacher_comment']:
+                content += f'<p>Ваш комментарий: {escape(stage["teacher_comment"])}</p>'
+        else:
+            attachments = files.get(number, ()) if status in ('review', 'done') else ()
+            content = render_stages(stages, user, token, submitted if i == selected else None,
+                                    has_teacher, pid, only_number=number, compact=True, inline_editor=True,
+                                    return_to=f'/next/project/{pid}?stage={number}', criteria_by_stage=criteria,
+                                    criterion_files=attachments, upload_names=upload_names if i == selected else ())
+            if attachments and not student:
+                links = ''.join(f'<li><a href="/project/{pid}/attachments/{file["id"]}/preview">{escape(file["filename"])}</a></li>' for file in attachments)
+                content = f'<section><h3>Файлы сдачи</h3><ul>{links}</ul></section>' + content
+        if student and not has_teacher and status in ('progress', 'returned'):
+            connect = (f' <a href="/supervision?project={pid}">Подключить учителя {icon("arrow")}</a>'
+                       if project['owner_id'] == user['id'] else ' Попросите владельца подключить учителя.')
+            content = f'<p class="studio-blocked">Для отправки нужен учитель.{connect}</p>' + content
+        warning = f'<div role="alert">{escape(error)}{unsaved}</div>' if error and i == selected else ''
+        prefix = f'<div class="studio-paper-meta"><span>Этап {number} из 5</span><span>{status_name(status)}</span></div>' if student else ''
+        panels.append(f'<article class="lw-result ln-stage-editor" data-stage-panel="{i}" {"hidden" if i != selected else ""}>{prefix}<h2>{escape(stage["title"])}</h2><p>{STAGE_DESCRIPTIONS[number]}</p>{warning}{content}</article>')
+        updated = f'<div><dt>Обновлено</dt><dd>{format_timestamp(stage["updated_at"])}</dd></div>' if stage['updated_at'] else ''
+        if student:
+            tools = student_stage_tools(pid, number, tasks, files.get(number, ()) if status != 'locked' else (), user['id'])
+            properties.append(f'<div data-stage-info="{i}" {"hidden" if i != selected else ""}>{tools}</div>')
+            continue
+        properties.append(f'<div data-stage-info="{i}" {"hidden" if i != selected else ""}><h2 class="ln-inspector-title">Сведения</h2><dl class="lw-properties"><div><dt>Статус</dt><dd>{status_name(status)}</dd></div><div><dt>Этап</dt><dd>{number} / 5 · {NAMES[i]}</dd></div>{updated}</dl></div>')
+    task_rows = ''.join(f'<a class="ln-task" data-entry-stage="{t['stage_number'] or 0}" href="/project/{pid}?view_stage={t["stage_number"] or selected+1}#task-{t["id"]}">{icon("check" if t["status"] == "done" else "tasks")}<span>{escape(t["title"])}<small>{escape(t["assignee_name"] or "Не назначен")}</small></span><small>{escape({"done":"Готово","progress":"В работе","todo":"К выполнению"}.get(t["status"],t["status"]))}</small></a>' for t in tasks)
+    events = ''.join(f'<article class="ln-event" data-entry-stage="{row['number'] if row['kind'] == 'stage' else 0}"><span>{icon("history")}</span><div><strong>{escape(EVENTS.get(row["event"], "Обновление"))}</strong>'
                      f'<p>{event_context(row)} · {escape(row["actor_name"] or row["author_name"] or "Участник проекта")} · {format_timestamp(row["recorded_at"])}</p>'
                      f'{"<p>"+escape(row["comment"])+"</p>" if row["comment"] else ""}</div></article>' for row in history)
+    scope_control = ('<label class="studio-scope" hidden>Показать <select data-stage-scope>'
+                     '<option value="stage">Выбранный этап</option><option value="all">Весь проект</option>'
+                     '</select></label>') if student else ''
     people = ''.join(f'<p>{escape(m["username"])}<small>{"Учитель" if m["role"] == "teacher" else "Ученик"}</small></p>' for m in members)
-    return document(name, f'''<div class="lx-app-shell lw-shell">{sidebar(user, projects, token, pid, model, selected, initial_tab)}
+    accepted = sum(s['state'] == 'done' for s in stages)
+    desk_heading = (f'<header class="studio-heading"><div><p>{icon("folder")} Рабочее место</p>'
+                    f'<h1>{escape(name)}</h1></div><div class="studio-progress"><span>Принято этапов <b>{accepted} / 5</b></span>'
+                    + ''.join(f'<i class="{"complete" if step["state"] == "done" else ""}"></i>' for step in stages)
+                    + '</div></header>') if student else ''
+    focus_button = '<button type="button" class="lw-button studio-focus" aria-pressed="false" hidden>Режим фокуса</button>' if student else ''
+    return document(name, f'''<div class="lx-app-shell lw-shell {'student-studio' if student else ''}">{sidebar(user, projects, pid, model, selected, initial_tab)}
       <main class="lx-app-main lw-view" id="linear-main"><header class="lx-app-topbar lw-topbar">{icon('folder')}<span class="lw-id">MFL-{pid:03}</span><span class="lw-breadcrumb-title">{escape(name)}</span>{theme_button()}</header>
-      <div class="lw-viewbar"><nav class="lw-tabs" aria-label="Раздел проекта"><a href="?stage={selected+1}&tab=result" data-tab="result" aria-current="{'page' if initial_tab == 'result' else 'false'}">Результат</a><a href="?stage={selected+1}&tab=tasks" data-tab="tasks" aria-current="{'page' if initial_tab == 'tasks' else 'false'}">Задачи</a><a href="?stage={selected+1}&tab=history" data-tab="history" aria-current="{'page' if initial_tab == 'history' else 'false'}">История</a></nav><div class="lw-toolbar-actions">{"".join(quick_actions)}<a class="lw-button ln-team-link" href="/project/{pid}/team">Команда</a></div></div>
-      <div class="lw-body"><section class="lw-content"><div class="lw-title-block"><h1>{escape(name)}</h1><p class="lw-stage-context" aria-live="polite" aria-atomic="true"><span data-stage-caption>{NAMES[selected]}</span><span>·</span><span data-stage-status>{status_name(model[selected]['status'])}</span></p></div>
-      <section data-tab-panel="result" {"hidden" if initial_tab != "result" else ""}>{''.join(panels)}{orbit(model, selected, pid)}<a class="lw-result-link" href="/project/{pid}/preparation">Видеозащита и итоговая оценка {icon('arrow')}</a></section>
-      <section data-tab-panel="tasks" {"hidden" if initial_tab != "tasks" else ""}><div class="lw-section-title"><h2>Задачи команды</h2><a href="/project/{pid}#task-board">Доска задач {icon('arrow')}</a></div>{task_rows or '<p class="lw-muted">Задач пока нет.</p>'}</section>
-      <section data-tab-panel="history" {"hidden" if initial_tab != "history" else ""}><div class="lw-section-title"><h2>Последние события</h2><a href="/project/{pid}/history">Вся история {icon('arrow')}</a></div>{events or '<p class="lw-muted">Здесь появятся отправки и решения учителя.</p>'}</section></section>
-      <aside class="lw-inspector ln-inspector" aria-label="Сведения и обратная связь">{''.join(properties)}
+      {desk_heading}<div class="lw-viewbar"><nav class="lw-tabs" aria-label="Раздел проекта"><a href="?stage={selected+1}&tab=result" data-tab="result" aria-current="{'page' if initial_tab == 'result' else 'false'}">{'Мой лист' if student else 'Результат'}</a><a href="?stage={selected+1}&tab=tasks" data-tab="tasks" aria-current="{'page' if initial_tab == 'tasks' else 'false'}">Задачи</a><a href="?stage={selected+1}&tab=history" data-tab="history" aria-current="{'page' if initial_tab == 'history' else 'false'}">История</a></nav><div class="lw-toolbar-actions">{focus_button}<a class="lw-button ln-team-link" href="/project/{pid}/team">Команда</a></div></div>
+      <div class="lw-body"><section class="lw-content"><div class="lw-title-block"><h1{' hidden' if student else ''}>{escape(name)}</h1><p class="lw-stage-context" aria-live="polite" aria-atomic="true"><span data-stage-caption>{NAMES[selected]}</span><span>·</span><span data-stage-status>{status_name(model[selected]['status'])}</span></p></div>
+      <section data-tab-panel="result" {"hidden" if initial_tab != "result" else ""}>{messages}{''.join(panels)}<details class="ln-orbit-overview"><summary>Обзор проекта · принято {sum(s['state'] == 'done' for s in stages)} из 5</summary>{orbit(model, selected, pid)}</details><a class="lw-result-link" href="/project/{pid}/preparation">Видеозащита и итоговая оценка {icon('arrow')}</a></section>
+      <section data-tab-panel="tasks" {"hidden" if initial_tab != "tasks" else ""}><div class="lw-section-title"><h2>Задачи команды</h2><a href="/project/{pid}#task-board">Доска задач {icon('arrow')}</a></div>{scope_control if tasks else ''}<p data-scope-empty hidden>На выбранном этапе задач пока нет.</p>{task_rows or '<p class="lw-muted">Задач пока нет.</p>'}</section>
+      <section data-tab-panel="history" {"hidden" if initial_tab != "history" else ""}><div class="lw-section-title"><h2>Последние события</h2><a href="/project/{pid}/history">Вся история {icon('arrow')}</a></div>{scope_control if history else ''}<p data-scope-empty hidden>Нет недавних событий этапа.</p>{events or '<p class="lw-muted">Событий пока нет.</p>'}</section></section>
+      <aside class="lw-inspector ln-inspector" aria-label="{'Инструменты этапа' if student else 'Сведения и обратная связь'}">{''.join(properties)}
       <details class="ln-people"><summary>Команда · {len(members)}</summary>{people}
       <a class="lw-result-link" href="/project/{pid}/team">Открыть команду {icon('arrow')}</a></details></aside></div></main></div>''')
 
@@ -158,20 +204,25 @@ def register_linear_views(app, *, login_required, current_user, get_db, projects
             contents = ('<p class="lw-muted">У вас пока нет проектов.</p>'
                         '<a class="lw-button lw-button-primary" href="/#project-create">Создать проект</a> '
                         '<a class="lw-button" href="/teams#team-invitations">Приглашения</a>')
-        return document('Проекты', f'''<div class="lx-app-shell">{sidebar(user, projects, token())}
+        return document('Проекты', f'''<div class="lx-app-shell">{sidebar(user, projects)}
             <main class="lx-app-main" id="linear-main"><header class="lx-app-topbar">Обзор проектов{theme_button()}</header>
             <section class="ln-projects"><h1>{"Проекты учеников" if teacher else "Мои проекты"}</h1>{contents}</section>
             </main></div>''')
 
     @app.get('/next/project/<int:project_id>')
     @login_required
-    def linear_project(project_id):
+    def linear_project(project_id, *, submitted=None, error="", unsaved="", upload_names=()):
         user = current_user()
         with closing(get_db()) as conn:
             project = project_details(project_id, connection=conn) if 0 < project_id < 2**63 else None
             if project is None:
                 return document('Нет доступа', f'<main class="ln-access" id="linear-main"><header class="lx-app-topbar"><a href="/next">К проектам</a>{theme_button()}</header><h1>Нет доступа к проекту</h1></main>'), 403
             stages = get_stages(conn, project_id)
+            criteria = project_criteria.load(conn, project_id)
+            last_submissions = conn.execute("""SELECT number, MAX(id) AS id FROM work_history
+                WHERE project_id=? AND kind='stage' AND event='submit' GROUP BY number""", (project_id,)).fetchall()
+            metadata = attachment_metadata(conn, [row['id'] for row in last_submissions])
+            files = {row['number']: metadata.get(row['id'], ()) for row in last_submissions}
             history = recent_history(conn, project_id)
             members = members_for_project(project_id, connection=conn)
             projects = projects_for_user(connection=conn)
@@ -181,7 +232,10 @@ def register_linear_views(app, *, login_required, current_user, get_db, projects
             selected = int(request.args.get('stage', current['number'] if current else 5))-1
         except (ValueError, TypeError):
             selected = (current['number'] if current else 5)-1
+        if error and current:
+            selected = current['number'] - 1
         selected = max(0, min(4, selected))
         if current and selected >= current['number']:
             selected = current['number']-1
-        return project_page(user, projects, project, stages, tasks, history, members, token(), selected)
+        return project_page(user, projects, project, stages, tasks, history, members, token(), selected, criteria, files,
+                            submitted=submitted, error=error, unsaved=unsaved, upload_names=upload_names)

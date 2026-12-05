@@ -356,7 +356,7 @@ def render_group(conn, user, group, data, token, code=None, assignments=''):
     body = f'''<link rel="stylesheet" href="/static/learning-groups.css?v=20261119-assignments">
         <p class="groups-intro group-identity">Учитель: {escape(group['teacher_name'])} · {'Группа в архиве' if group['archived'] else 'Действующая группа'}</p><p class="group-text">{escape(group['description'])}</p>'''
     if group['archived']:
-        body += '<p class="group-notice">Группа в архиве. Новые вступления и выбор проекта закрыты; существующие проекты и руководство сохранены.</p>'
+        body += '<p class="group-notice">Группа в архиве. Добавление участников и проектов закрыто.</p>'
     if data['teacher']:
         body += assignments
         c = data['counts']
@@ -373,7 +373,7 @@ def render_group(conn, user, group, data, token, code=None, assignments=''):
         else:
             body += '<p>Действующего кода нет.</p>'
         if code:
-            body += f'<label class="group-code">Код группы<input readonly autocomplete="off" value="{escape(code, quote=True)}"></label><p role="status">Скопируйте код сейчас. Восстановить его позже нельзя; можно создать новый.</p>'
+            body += f'<label class="group-code">Код группы<input readonly autocomplete="off" value="{escape(code, quote=True)}"></label><p role="status">Скопируйте код сейчас. Позже можно создать новый.</p>'
         body += '</details>'
     else:
         selected = data['rows'][0]['project_id'] if data['rows'] else None
@@ -464,7 +464,7 @@ def render_group(conn, user, group, data, token, code=None, assignments=''):
         if 1 <= page <= data['pages']:
             query = urlencode(dict(page=page, q=data['query'], view=data['view']))
             body += f'<a href="/groups/{gid}?{escape(query, quote=True)}">{icon("arrow-left" if page < data["page"] else "arrow")} {label}</a>'
-    body += '</nav></section><p class="groups-intro">Группа показывает выбранные проекты. Членство в группе не открывает работы, личные оценки других учеников или черновики других учителей. Последнее изменение учитывает работы и решения учителя.</p>'
+    body += '</nav></section><p class="groups-intro">Здесь видны проекты, добавленные в группу.</p>'
     if data['teacher']:
         body += f'''<details class="group-panel"><summary data-ui-icon="settings">Настройки группы</summary><form method="post" class="group-form">{hidden_token(token)}<input type="hidden" name="revision" value="{revision}"><input type="hidden" name="action" value="edit">
             <label>Название группы<input name="name" maxlength="120" required value="{escape(group['name'], quote=True)}"></label><label>Описание для учеников<textarea name="description" maxlength="600" rows="3">{escape(group['description'])}</textarea></label><button data-ui-icon="save">Сохранить настройки группы</button></form>

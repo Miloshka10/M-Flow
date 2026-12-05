@@ -187,7 +187,7 @@ def render_analysis(item, context, params, token):
     output = render_report(item['project_id'], report) if report else ''
     return f'''<section class="rc-section rc-analysis" id="submission-analysis" aria-labelledby="analysis-title">
         <h3 id="analysis-title">ИИ-разбор сдачи</h3>
-        <p class="rc-hint">Модель читает описание, документы, таблицы и печатный текст на сканах. Решение по этапу сохраняет учитель.</p>
+        <p class="rc-hint">ИИ анализирует материалы. Решение принимает учитель.</p>
         {form}{feedback}{output}</section>'''
 
 
@@ -207,12 +207,12 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
         <a class="action-link" href="{item['href']}">Открыть в проекте {icon('arrow')}</a>
         {f'<a class="action-link" href="{criteria_url}">Критерии этапа</a>' if criteria_url else ''}</div>'''
     if item['kind'] == 'report':
-        return html + f'<p class="rc-hint">Отчёт о задаче — информация о ходе работы. Его прочтение не принимает этап и не выставляет оценку.</p><p class="rc-hint">{escape(item["author"] or "Автор не указан")} · {format_timestamp(item["sent"])}</p><p class="rc-result">{escape(item["body"])}</p></section>'
+        return html + f'<p class="rc-hint">{escape(item["author"] or "Автор не указан")} · {format_timestamp(item["sent"])}</p><p class="rc-result">{escape(item["body"])}</p></section>'
     meta = item.get('submission')
     date = meta['recorded_at'] if meta else item['sent']
     html += f'<p class="rc-hint">Автор: {escape(item["author"] or "не указан")} · {"Отправлено" if meta else "Обновлено"}: {format_timestamp(date)}{(" · " + wait_label(date)) if meta else ""}</p>'
     if not meta:
-        html += '<p class="rc-hint">История этой отправки не записана: показана дата последнего обновления, точное время ожидания неизвестно.</p>'
+        html += '<p class="rc-hint">Показана дата обновления. Дата сдачи неизвестна.</p>'
     result = record.get('result', '') if item['kind'] == 'stage' else record.get('description', '')
     url = record.get('presentation_url', '') if item['kind'] == 'stage' else record.get('video_url', '')
     previous = context.get('previous')
@@ -229,7 +229,7 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
         previous_attachments = render_attachments(pid, previous_files, other_files=current_files, previous=True)
         html += f'<div class="rc-comparison"><article class="rc-version" data-version="previous"><h4>Предыдущая сдача</h4><small>{format_timestamp(previous["recorded_at"])}</small><p class="rc-result">{escape(previous["result"] or "Описание не указано.")}</p>{material(previous["resource_url"], "Материал прошлой сдачи")}{previous_attachments}</article><article class="rc-version" data-version="current"><h4>Новая сдача</h4><small>{format_timestamp(date)}</small><p class="rc-result">{escape(result or "Описание не указано.")}</p>{material(url, "Открыть презентацию" if item["kind"] == "stage" else "Смотреть видеозащиту")}{current_attachments}</article></div>'
     else:
-        html += f'<p class="rc-result" data-version="current">{escape(result or "Описание не указано.")}</p>{material(url, "Открыть презентацию" if item["kind"] == "stage" else "Смотреть видеозащиту")}{current_attachments}<p class="rc-hint">Более ранних отправок в истории нет. Черновики не считаются сдачами.</p>'
+        html += f'<p class="rc-result" data-version="current">{escape(result or "Описание не указано.")}</p>{material(url, "Открыть презентацию" if item["kind"] == "stage" else "Смотреть видеозащиту")}{current_attachments}<p class="rc-hint">Предыдущих сдач в истории нет.</p>'
     html += '</div>'
     open_notes = context.get('open_notes', ())
     if open_notes:
@@ -241,7 +241,7 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
         html += '</ul></details>'
     html += f'<div class="rc-detail-links"><a class="action-link" href="/project/{pid}/history?work={work}">{icon("history")} Вся история этой работы</a></div>'
     criteria = ''.join(f'<li>{escape(label)} <span>до {maximum}</span></li>' for _, label, maximum in CRITERIA)
-    html += f'<details class="rc-history"><summary>Критерии итоговой оценки</summary><p class="rc-hint">Ориентир для обратной связи. Итоговые баллы каждого ученика выставляются отдельно, максимум {MAX_SCORE}.</p><ul class="rc-criteria">{criteria}</ul><a class="action-link" href="/project/{pid}/assessment">Перейти к личным оценкам {icon("arrow")}</a></details>'
+    html += f'<details class="rc-history"><summary>Критерии итоговой оценки</summary><p class="rc-hint">Личные оценки выставляются отдельно. Максимум — {MAX_SCORE} баллов.</p><ul class="rc-criteria">{criteria}</ul><a class="action-link" href="/project/{pid}/assessment">Перейти к личным оценкам {icon("arrow")}</a></details>'
     html += render_analysis(item, context, params, token)
     editable = record['state'] in ('review', 'submitted')
     same_version = submitted is None or submitted.get('revision') == str(record['revision'])
@@ -262,7 +262,7 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
         html += f'''{fields}<label for="review-comment">Комментарий ученикам</label><p class="rc-hint" id="comment-hint">{hint}</p>
             <textarea id="review-comment" name="teacher_comment" rows="4" maxlength="2000" aria-describedby="comment-hint" placeholder="Что получилось и что нужно улучшить">{escape(value)}</textarea>
             <div class="rc-decision-actions"><button name="action" value="accept" data-ui-icon="check">Принять {"этап" if item['kind'] == 'stage' else 'видеозащиту'}</button><button class="secondary" name="action" value="return" data-ui-icon="return">На доработку</button></div>
-            <p class="rc-hint">Решение сохраняется в истории, ученики получат уведомление. Личные оценки не изменятся.</p></form>'''
+            <p class="rc-hint">Ученики получат уведомление.</p></form>'''
     else:
         html += '<p class="rc-hint">Работа уже не ожидает решения. Обновите очередь.</p>'
     return html + '</section>'
