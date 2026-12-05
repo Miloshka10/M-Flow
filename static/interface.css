@@ -118,6 +118,10 @@ html body.mf-v2:not(.ui-authenticated) > .container > main {
   min-height:calc(100svh - var(--ui-gutter) * 2);
 }
 html body.mf-v2:not(.ui-authenticated) > .container > main { margin:0 0 var(--ui-gutter); min-height:0; }
+html body.mf-v2.ui-authenticated > .container > main[data-suite-view="projects"] {
+  border:0;
+  border-radius:0;
+}
 html body.mf-v2 .main-header { min-height:85px; height:auto; padding:18px 0; border-bottom:1px solid var(--mf-line); gap:16px; z-index:40; position:relative; }
 html body.mf-v2 .ui-header-start { display:flex; align-items:center; gap:14px; min-width:0; }
 html body.mf-v2 .brand { display:inline-flex; gap:0; font-size:27px; font-weight:820; letter-spacing:-.075em; color:var(--mf-text); white-space:nowrap; text-transform:uppercase; }
