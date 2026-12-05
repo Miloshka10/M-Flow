@@ -31,12 +31,12 @@ def document_title(html):
 
 # One source for server SVGs and the generated decorative CSS masks.
 _ICONS = {
-    'home': '<path d="m3.5 10 7.3-6a1.9 1.9 0 0 1 2.4 0l7.3 6"/><path d="M5.5 8.4V19a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V8.4M9.5 20.5V14a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6.5"/>',
-    'folder': '<path d="M20.5 9V7.5A1.5 1.5 0 0 0 19 6h-7L9.8 3.8a1 1 0 0 0-.7-.3H5A1.5 1.5 0 0 0 3.5 5v14A1.5 1.5 0 0 0 5 20.5h14a1.5 1.5 0 0 0 1.5-1.5V9H3.5"/><path d="M14 12h3.5M14 15h3.5"/>',
-    'groups': '<rect x="2.5" y="3.5" width="19" height="17" rx="3"/><circle cx="12" cy="9.5" r="2.25"/><path d="M7.5 17v-.5a4.5 4.5 0 0 1 9 0v.5M6 9.5v.01M18 9.5v.01M5 15v-1a2 2 0 0 1 1-1.7M19 15v-1a2 2 0 0 0-1-1.7"/>',
+    'home': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m3-11h6m-6 4h3"/>',
+    'folder': '<path d="M3 9V6a1 1 0 0 1 1-1h5l2 2h2m1 3V3h5l2 2v5M3 10h18l-2 10H5z"/>',
+    'groups': '<circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="7" r="2.5"/><path d="M3 15v-1a4 4 0 0 1 8 0v1m2 0v-1a4 4 0 0 1 8 0v1M2 16h20M5 16v4m14-4v4"/>',
     'team': '<circle cx="8.5" cy="8" r="3"/><path d="M2.5 20v-1.5a6 6 0 0 1 12 0V20M16 5.5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4.5 5v1"/>',
-    'results': '<path d="M14 3.5H6A1.5 1.5 0 0 0 4.5 5v14A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5V9L14 3.5v4A1.5 1.5 0 0 0 15.5 9h4"/><path d="m8.5 14.5 2.5 2.5 4.5-4.5"/>',
-    'review': '<rect x="5" y="4.5" width="14" height="16" rx="2"/><rect x="8.5" y="2.5" width="7" height="4" rx="1.5"/><path d="m8.5 13.5 2.5 2.5 4.5-4.5"/>',
+    'results': '<path d="M4 20h16M6 16v-3m6 3V9m6 7V5"/><path d="m4 8 5-4 3 1"/>',
+    'review': '<path d="M14 4H5v16h14v-5M8 8h4m-4 4h2m3 2 1-4 5-5 3 3-5 5z"/>',
     'settings': '<path d="M9.62 5.10L10.40 2.94L13.60 2.94L14.38 5.10L15.20 5.44L17.28 4.46L19.54 6.72L18.56 8.80L18.90 9.62L21.06 10.40L21.06 13.60L18.90 14.38L18.56 15.20L19.54 17.28L17.28 19.54L15.20 18.56L14.38 18.90L13.60 21.06L10.40 21.06L9.62 18.90L8.80 18.56L6.72 19.54L4.46 17.28L5.44 15.20L5.10 14.38L2.94 13.60L2.94 10.40L5.10 9.62L5.44 8.80L4.46 6.72L6.72 4.46L8.80 5.44Z"/><circle cx="12" cy="12" r="3"/>',
     'profile': '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',
     'assessment': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 16v-3M12 16V8M16 16v-5"/>',
@@ -59,7 +59,7 @@ _ICONS = {
     'history': '<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v5l3 2"/>',
     'tasks': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m6 9 1.5 1.5L10 8M13 9h5m-12 6 1.5 1.5L10 14m3 1h5"/>',
     'stages': '<path d="M4 20h5v-5h5v-5h6V4M15 4h5v5"/>',
-    'overview': '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 10h18M10 10v11"/>',
+    'overview': '<rect x="3" y="3" width="8" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="12" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><path d="M15 20h5"/>',
     'video': '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
     'link': '<path d="m10 13 4-4M8.5 15l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m1 2 1-1a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0"/>',
     'calendar': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 11h18M7 15h2M13 15h4"/>',
@@ -124,7 +124,7 @@ def shell_header(user, path, bell, logout, query=None):
     teacher = user['role'] == 'teacher'
     home = '/teacher' if teacher else '/'
     current = ('review' if path == '/teacher/review' else 'groups' if path.startswith('/groups') else 'team' if path.startswith(('/teams', '/skills'))
-               else 'settings' if path == '/settings' else 'profile' if path.startswith('/profile')
+               else 'next' if path == '/next' or path.startswith('/next/') else 'settings' if path == '/settings' else 'profile' if path.startswith('/profile')
                else 'projects' if path.startswith('/project/') else 'home' if path in ('/', '/teacher') else '')
     query = query or {}
     selected = (query.get('project') or query.get('result_project', '')) if path == '/' else ''
@@ -149,15 +149,17 @@ def shell_header(user, path, bell, logout, query=None):
     new_project = (f'<a class="ui-nav-link ui-nav-action" href="{project_home}#project-create">'
                    f'{icon("plus", navigation=True)}<span>Новый проект</span></a>' if not teacher else '')
     name = escape(user['username'])
+    avatar = f'<span class="ui-account-avatar" aria-hidden="true">{escape(user["username"][:1].upper())}</span>'
     return f'''<header class="main-header simple-header ui-sidebar" data-interface-shell="{user['role']}">
         <div class="ui-header-start"><details class="ui-mobile-menu">
             <summary aria-controls="ui-mobile-panel">{icon('menu')}<span>Меню</span></summary>
             <div class="ui-mobile-panel" id="ui-mobile-panel" aria-label="Навигация"><div class="ui-mobile-panel-top"><span class="ui-mobile-wordmark">M-Flow<span>.</span></span><button type="button" class="ui-icon-button" data-close-navigation aria-label="Закрыть меню">{icon('close')}</button></div>
-            <nav aria-label="Мобильные разделы">{links()}{new_project}{secondary}</nav></div>
+            <div class="ui-drawer-identity">{avatar}<span><strong>{name}</strong><small>{role}</small></span></div>
+            <nav aria-label="Мобильные разделы">{links()}</nav><nav class="ui-drawer-tools" aria-label="Действия и аккаунт">{new_project}{secondary}</nav></div>
             <button class="ui-mobile-backdrop" type="button" data-close-navigation aria-label="Закрыть навигацию"></button>
         </details>{logo}</div>
         <div class="header-actions"><details class="account-menu">
-            <summary aria-controls="account-panel" aria-label="Мой аккаунт">{icon('profile')}
+            <summary aria-controls="account-panel" aria-label="Мой аккаунт">{avatar}
                 <span class="ui-account-name"><strong>{name}</strong><small>{role}</small></span></summary>
             <div class="account-panel" id="account-panel"><div class="account-identity"><strong>{name}</strong><small>{role}</small></div>
             <a href="/profile">{icon('profile')}Мой профиль</a><a href="/settings">{icon('settings')}Настройки</a>{logout}</div></details>{bell}{theme_button()}</div>

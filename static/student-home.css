@@ -60,10 +60,26 @@ html body.mf-v2 .student-home-feedback {
 }
 
 html body.mf-v2 .student-home-feedback strong {
+  display:flex;
+  align-items:center;
+  gap:7px;
   font-size: 13px;
   font-weight: 600;
   color: var(--mf-muted);
 }
+.student-home-feedback strong svg { flex:none; width:16px; height:16px; }
+html body.mf-v2 .student-home-feedback {
+  padding:12px 14px;
+  border-radius:0 6px 6px 0;
+  background:color-mix(in srgb,var(--mf-warning) 6%,var(--mf-card));
+}
+.student-week-overdue h4 small { font-size:.8em; font-variant-numeric:tabular-nums; }
+.student-home-agenda .due-label, .student-week label strong { font-variant-numeric:tabular-nums; }
+#my-projects .project-tile[aria-current] { border-inline-start:3px solid currentColor; background:var(--mf-panel); }
+#my-projects .project-tile:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
+#my-projects .ds-project-identity h3, .student-home-current h2, .student-home-feedback p { overflow-wrap:anywhere; }
+#my-projects [data-project-empty] { padding:16px; border:1px dashed var(--mf-line); border-radius:8px; }
+#my-projects [data-project-empty] p { margin:0 0 8px; }
 
 html body.mf-v2 .student-home-feedback p {
   margin: 4px 0 0;
@@ -82,6 +98,19 @@ html body.mf-v2 .student-home-actions .btn { margin: 0; }
 
 html body.mf-v2 .student-home-path { border-top: 1px solid var(--mf-line); }
 html body.mf-v2 .student-home-path h3 { margin: 0 0 12px; }
+.student-path-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.student-path-dial { width:104px; height:36px; }
+.student-path-strip { display:none; }
+.student-path-dial path[class] { stroke-width:3; stroke-linecap:round; }
+.student-path-dial .dial-locked { opacity:.32; }
+.student-path-dial .dial-review, .student-path-dial .dial-work, .student-path-dial .dial-revision { stroke-width:6; }
+@media (max-width:650px) {
+  .student-path-dial { display:none; }
+  .student-path-strip { display:flex; align-items:center; gap:3px; }
+  .student-path-strip i { width:13px; height:6px; background:currentColor; border-radius:2px; }
+  .student-path-strip .dial-locked { background:transparent; border:1px solid var(--mf-line); }
+  .student-path-strip .dial-accepted { height:3px; }
+}
 html body.mf-v2 .student-home-path ol {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

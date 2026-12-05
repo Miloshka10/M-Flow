@@ -50,11 +50,11 @@ def render_week(projects, today):
         week.append(f'''<input class="student-week-choice" type="radio" id="{target}" name="home-week-day"
             value="{date:%Y-%m-%d}" aria-label="{label}" aria-controls="{target}-tasks"
             {'checked' if offset == selected else ''}>
-            <label for="{target}" class="{'student-week-today' if not offset else ''}">
+            <label for="{target}" class="{'student-week-today' if not offset else ''}" title="{label}">
                 <span>{weekday}</span><strong>{date.day}</strong>{f'<small>{count}</small>' if count else ''}
             </label>
             <div class="student-week-panel" id="{target}-tasks">{f'<h4>{weekday}, {date:%d.%m}</h4>{tasks}' if tasks else ''}</div>''')
-    late = f'<div class="student-week-overdue"><h4>Просрочено</h4>{render_due_tasks(overdue)}</div>' if overdue else ''
+    late = f'<div class="student-week-overdue"><h4>Просрочено <small>{len(overdue)}</small></h4>{render_due_tasks(overdue)}</div>' if overdue else ''
     future = f'<details class="student-week-later"><summary>После этой недели · {len(later)}</summary>{render_due_tasks(later)}</details>' if later else ''
     empty = '<p class="student-home-note">Нет незавершённых задач со сроками.</p>' if not upcoming else ''
     return f'''<section aria-labelledby="upcoming-title"><h3 id="upcoming-title">Ближайшие 7 дней</h3>
@@ -91,6 +91,7 @@ def render_project_finish(focus, base):
 
 def render_project_path(stages, current):
     steps = []
+    ticks, segments = [], []
     for stage, name in zip(stages, SHORT_NAMES):
         active = current is not None and stage['number'] == current['number']
         if stage['state'] == 'done':
@@ -105,11 +106,18 @@ def render_project_path(stages, current):
             tone, label = 'work', 'В работе' if stage['state'] == 'progress' else 'Можно начать'
         marker = icon('check') if tone == 'accepted' else stage['number']
         aria = ' aria-current="step"' if active else ''
+        angle = (stage['number'] - 3) * 28
+        ticks.append(f'<path class="dial-{tone}" transform="rotate({angle} 60 59)" d="M60 6v10"/>')
+        segments.append(f'<i class="dial-{tone}"></i>')
         steps.append(f'''<li class="student-path-step {tone}"{aria}>
             <span class="student-path-marker" aria-hidden="true">{marker}</span>
             <strong>{escape(name)}</strong><small>{label}</small></li>''')
     return f'''<section class="student-home-path" aria-labelledby="student-path-title">
-        <h3 id="student-path-title">Путь проекта</h3><ol>{''.join(steps)}</ol></section>'''
+        <div class="student-path-heading"><h3 id="student-path-title">Путь проекта</h3>
+        <svg class="student-path-dial" aria-hidden="true" viewBox="0 0 120 38" fill="none" stroke="currentColor">
+        <path opacity=".3" d="M15 30 Q60 -17 105 30"/>{''.join(ticks)}</svg>
+        <span class="student-path-strip" aria-hidden="true">{''.join(segments)}</span></div>
+        <ol>{''.join(steps)}</ol></section>'''
 
 
 def render_home_focus(focus):
@@ -130,7 +138,7 @@ def render_home_focus(focus):
         note = ('Прими приглашение учителя, чтобы отправить результат.' if action == 'Принять приглашение'
                 else 'Попроси владельца проекта принять приглашение учителя.')
     elif key == 'revise':
-        title, action = 'Нужна доработка', 'Доработать результат'
+        title, action = 'Нужна доработка', 'Открыть замечание' if focus['comment'] else 'Доработать результат'
     elif key == 'ready':
         title, action = 'Черновик готов', 'Отправить учителю'
     elif key == 'await-review':
@@ -150,11 +158,12 @@ def render_home_focus(focus):
     status_tone = ('review' if key in ('await-review', 'defense-wait') else 'revision' if focus['comment']
                    else 'accepted' if key == 'assessment' else '')
     reviewer = ' · ' + escape(focus['reviewer']) if focus['reviewer'] else ''
-    feedback = (f'<div class="student-home-feedback"><strong>Замечание учителя{reviewer}</strong>'
+    feedback = (f'<div class="student-home-feedback"><strong>{icon("review")} Замечание учителя{reviewer}</strong>'
                 f'<p>{escape(focus["comment"])}</p></div>' if focus['comment'] else '')
     primary = f'<a class="btn" href="{escape(url, quote=True)}">{escape(action)} {icon("arrow")}</a>' if action and url else ''
-    secondary = f'<a class="action-link" href="{secondary_url}">{secondary_label} {icon("arrow")}</a>'
-    stage_context = f'<span class="student-home-stage">Этап {current["number"]} из {len(focus["stages"])}</span>' if current else ''
+    secondary = f'<a class="action-link" href="{secondary_url}">{secondary_label}</a>'
+    stage_context = (f'<span class="student-home-stage">Этап {current["number"]} из {len(focus["stages"])}'
+                     f' · {escape(SHORT_NAMES[current["number"] - 1])}</span>' if current else '')
     return f'''<section class="home-focus student-home-focus ds-home-only" id="home-project" tabindex="-1" aria-labelledby="focus-name">
         <div class="student-home-current student-home-brief" data-home-step="{key}">
             <div class="student-home-identity">
@@ -188,7 +197,6 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
                 </div>
                 <span class="ui-state {state['tone']}">{escape(state['label'])}</span>
                 <div class="ds-row-progress">{stage_track(state['stages_done'])}<span class="ds-stage-count">Принято {state['stages_done']} из 5 этапов</span></div>
-                <span class="ds-card-open" aria-hidden="true">{icon('arrow')}</span>
             </a></article>''')
     create = f'''<details id="project-create" class="project-create"><summary>{icon('plus')} Новый проект</summary>
         <form id="project-form" class="new-project show" action="/add_project" method="post">
@@ -225,7 +233,8 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
         <label>Состояние<select data-project-filter><option value="all">Все</option><option value="work">В работе</option>
         <option value="review">На проверке</option><option value="revision">Нужна доработка</option><option value="accepted">Защита принята</option></select></label></div>
         <div class="ds-project-columns" aria-hidden="true"><span>Проект</span><span>Состояние</span><span>Этапы</span></div>
-        <div class="projects-list project-grid">{''.join(cards)}</div><p data-project-empty hidden role="status">Проекты не найдены.</p>
+        <div class="projects-list project-grid">{''.join(cards)}</div><div data-project-empty hidden><p role="status">Проекты не найдены.</p>
+        <button type="button" class="secondary" data-clear-projects>Сбросить поиск и фильтр</button></div>
         </section>'''
     group_cards = ''.join(f'<a class="ui-group-teaser" href="/groups/{g["id"]}"><h3>{escape(g["name"])}</h3><p>{escape(g["teacher_name"])}</p></a>' for g in list(groups)[:3])
     groups_html = (f'<details class="ds-home-groups ds-home-only"><summary>Учебные группы</summary>{group_cards}</details>'

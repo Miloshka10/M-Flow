@@ -13,7 +13,7 @@
     </div>
   {% endif %}
   {% if ticket %}
-    <form method="post" action="{{ path }}/notes" class="material-note-form">
+    <form method="post" action="{{ path }}/notes" data-guard-draft class="material-note-form">
       <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="ticket" value="{{ ticket }}">
       {% if image %}<p>Нажмите на изображение, чтобы поставить метку, или опишите место ниже.</p>
         <input type="hidden" name="x"><input type="hidden" name="y">{% endif %}
