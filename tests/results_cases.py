@@ -57,7 +57,7 @@ class StudentResultsCases:
         html = self.result_section()
         self.assertEqual(self.result_keys(html), ['stage-1-1'])
         self.assertNotIn('data-result-state="revision"', html)
-        self.assertIn('Комментарий к предыдущей сдаче — не решение по новой версии', html)
+        self.assertIn('<summary>Комментарий к предыдущей сдаче</summary>', html)
         self.assertIn('Пока её нельзя редактировать', html)
         self.stage_post(1, revision=3, action='accept', teacher_comment='Исправления приняты')
         html = self.result_section()

@@ -83,7 +83,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         self.assertEqual(self.stage_post(3, revision=2).status_code, 302)
         self.sign_in(1)
         page = self.client.get('/project/1/stages').text
-        self.assertIn('Замечание к предыдущей сдаче. Новая версия ещё не проверена.', page)
+        self.assertIn('Новая версия ещё не проверена', page)
         self.assertRegex(page, r'<textarea\b[^>]*name="teacher_comment"[^>]*></textarea>')
         before = self.database_snapshot()
         self.assertEqual(self.stage_post(1, revision=1, action='accept').status_code, 400)
@@ -1379,8 +1379,8 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         self.assertIn('<details id="project-create"', page)
         self.assertIn('for="project-name"', page)
         forms = FormTokens(page).forms
-        self.assertEqual(len(forms), 4)  # Three POSTs and result filters.
-        self.assertEqual(sum(form['method'] == 'post' for form in forms), 3)
+        self.assertEqual(len(forms), 3)  # Project creation, notifications and result filters.
+        self.assertEqual(sum(form['method'] == 'post' for form in forms), 2)
         for path in ('/project/1', '/project/1/stages', '/project/1/defense', '/profile', '/settings'):
             self.assertIn('/static/product-design.css', self.client.get(path).text)
 
