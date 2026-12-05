@@ -1,0 +1,26 @@
+[data-access-page="profile"] { --profile-gap: clamp(14px, 2.4vw, 26px); }
+[data-access-page="profile"] h1 { margin: 0 0 var(--profile-gap); }
+.profile-identity { display:flex; align-items:center; gap:18px; padding:24px; margin-bottom:var(--profile-gap); background:var(--mf-panel); border-radius:12px; }
+.profile-avatar { display:grid; place-items:center; flex:0 0 58px; height:58px; border-radius:14px; background:var(--mf-action); color:var(--ui-on-action); font-size:26px; font-weight:700; }
+.profile-identity h2 { margin:0; overflow-wrap:anywhere; }
+.profile-identity p { margin:4px 0 0; color:var(--mf-muted); }
+.profile-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--profile-gap); }
+.profile-section { min-width:0; padding:clamp(16px,2.4vw,24px); border:1px solid var(--mf-line); border-radius:12px; background:var(--mf-card); }
+.profile-section h2 { margin:0 0 16px; font-size:17px; }
+.profile-links a { display:grid; align-items:center; grid-template-columns:20px minmax(0,1fr) 16px; gap:12px; padding:11px 6px; border-radius:6px; color:var(--mf-text); min-height:48px; }
+.profile-links a:hover { background:var(--mf-panel); }
+.profile-links strong,.profile-links small { display:block; }
+.profile-links small,.profile-muted,.profile-mail-addresses dt { color:var(--mf-muted); font-size:13px; }
+.profile-links small { margin-top:3px; }
+.profile-links svg { width:100%; }
+.profile-mail-addresses { margin:12px 0; overflow-wrap:anywhere; }
+.profile-mail-addresses dd { margin:2px 0 8px; }
+[data-access-page="profile"] details#change-password > summary { display:flex; align-items:center; gap:12px; list-style:none; }
+#change-password > summary::-webkit-details-marker { display:none; }
+#change-password > summary > svg { flex:none; }
+#change-password > summary > svg:last-child { margin-inline-start:auto; }
+#change-password[open] > summary > svg:last-child { transform:rotate(180deg); }
+@media(max-width:700px) {
+  .profile-grid { grid-template-columns:minmax(0,1fr); }
+  .profile-identity { padding:16px; }
+}

@@ -1,7 +1,7 @@
 """Presentation for account access; handlers and server checks remain authoritative."""
 from html import escape
 import re
-from interface import access_footer, access_header
+from interface import access_footer, access_header, icon
 from ui_components import state_badge
 
 ACCESS_VERSION = '20261106-access'
@@ -139,20 +139,36 @@ def email_panel(email, token, error='', notice='', ready=True, submitted=None):
 
 
 def profile_panel(user, projects_count, email, token, message='', error='', ready=True):
-    role = 'Учитель' if user['role'] == 'teacher' else 'Ученик'
-    home = '/teacher' if user['role'] == 'teacher' else '/'
+    teacher = user['role'] == 'teacher'
+    role = 'Учитель' if teacher else 'Ученик'
     mail = email_status(email, ready)
-    skills = '<a class="action-link" href="/skills">Мой класс, направление и навыки</a>' if user['role'] == 'student' else ''
+    links = [
+        ('/groups', 'groups', 'Учебные группы', 'Классы и участники') if teacher else
+        ('/skills', 'profile', 'Учебный профиль', 'Класс, направление и навыки'),
+        ('/settings?section=appearance', 'settings', 'Язык и оформление', 'Тема и анимации'),
+        ('/settings?section=notifications', 'bell', 'Уведомления', 'События, которые показываются в кабинете'),
+    ]
+    shortcuts = ''.join(f'<a href="{href}">{icon(symbol)}<span><strong>{label}</strong>'
+                        f'<small>{hint}</small></span>{icon("arrow")}</a>' for href, symbol, label, hint in links)
+    addresses = ''
+    if email['email']:
+        addresses = f'<dt>Подтверждённый адрес</dt><dd>{escape(email["email"])}</dd>'
+    if email['pending_email']:
+        addresses += f'<dt>Ждёт подтверждения</dt><dd>{escape(email["pending_email"])}</dd>'
+    addresses = f'<dl class="profile-mail-addresses">{addresses}</dl>' if addresses else ''
     feedback = f'<div class="success" role="status">{escape(message)}</div>' if message else ''
     error_html = f'<div class="error" role="alert" tabindex="-1" data-account-password-error>{escape(error)}</div>' if error else ''
-    return f'''<main class="profile-card account-profile access-profile" data-access-page="profile">
-        <a class="back" href="{home}">На главную</a><header class="access-profile-heading"><h1>Профиль</h1><p>Ваш аккаунт, почта и доступ к M-Flow.</p></header>{feedback}
-        <div class="access-profile-grid"><section class="access-identity ui-surface" aria-labelledby="account-identity-title"><p class="eyebrow">ЛИЧНЫЙ АККАУНТ</p><h2 id="account-identity-title">{escape(user['username'])}</h2>
-        <dl class="account-profile-facts"><dt>Роль</dt><dd>{role}</dd><dt>Проектов</dt><dd>{projects_count}</dd></dl>
-        <nav class="access-account-links" aria-label="Разделы аккаунта">{skills}<a class="action-link" href="/settings">Настройки оформления и анимаций</a></nav></section>
-        <section class="access-recovery-summary ui-surface" aria-labelledby="account-recovery-title"><p class="eyebrow">ПОЧТА И ВОССТАНОВЛЕНИЕ</p>{state_badge(mail['label'], mail['tone'])}<h2 id="account-recovery-title">{mail['title']}</h2><p>{mail['text']}</p>
-        {f'<p class="access-current-email">{escape(email["email"])}</p>' if email['email'] else ''}<a class="btn {"secondary" if email['email'] and not email['pending_email'] else ""}" href="/profile/email">{mail['action']}</a></section></div>
-        <details class="account-access-layout account-password-layout access-password-section" {"open" if error else ""}><summary><span><strong>Смена пароля</strong><small>Измените пароль, если хотите обновить доступ.</small></span></summary>
+    return f'''<link rel="stylesheet" href="/static/profile.css?v=1"><main class="profile-card account-profile access-profile" data-access-page="profile">
+        <h1>Профиль</h1>{feedback}
+        <header class="profile-identity"><span class="profile-avatar" aria-hidden="true">{escape(user['username'][:1].upper())}</span>
+        <div><h2>{escape(user['username'])}</h2><p>{role} · Проектов: {projects_count}</p></div></header>
+        <div class="profile-grid">
+        <section class="profile-section" aria-labelledby="profile-settings"><h2 id="profile-settings">Мои настройки</h2>
+        <nav class="profile-links" aria-label="Разделы аккаунта">{shortcuts}</nav></section>
+        <section class="profile-section" aria-labelledby="account-recovery-title"><h2 id="account-recovery-title">Почта и восстановление</h2>
+        {state_badge(mail['label'], mail['tone'])}{addresses}<p class="profile-muted"><strong>{mail['title']}</strong><br>{mail['text']}</p>
+        <a class="btn secondary" href="/profile/email">{mail['action']}</a></section></div>
+        <details id="change-password" class="account-access-layout account-password-layout access-password-section" {"open" if error else ""}><summary>{icon("settings")}<span><strong>Смена пароля</strong><small>Другие сеансы завершатся после смены пароля</small></span>{icon("chevron")}</summary>
         <section class="account-security-panel" data-account-form><p class="account-section-intro">Текущий сеанс сохранится. После смены пароля другие сеансы этого аккаунта завершатся.</p>{error_html}
         <form method="post" class="access-form"><input type="hidden" name="csrf_token" value="{escape(token, quote=True)}">
         {password_control('old-password', 'old_password', 'Старый пароль', 'current-password')}
