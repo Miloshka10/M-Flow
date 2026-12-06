@@ -233,7 +233,7 @@ def render_page(html, title=None):
         '<link rel="stylesheet" href="/static/navigation.css?v=20261123-classroom">'
         f'<link rel="stylesheet" href="/static/icon-symbols.css?v={APPEARANCE_VERSION}">'
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
-        '<link rel="stylesheet" href="/static/interface.css?v=20261205-profile-link">'
+        '<link rel="stylesheet" href="/static/interface.css?v=20261206-navigation">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">' if authenticated else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -2856,7 +2856,9 @@ def learning_groups_page():
         groups = own_groups(conn, user, archived, GROUPS_PAGE_SIZE + 1, (page - 1) * GROUPS_PAGE_SIZE)
         body = render_groups(groups[:GROUPS_PAGE_SIZE], user, csrf_token(), preview, form_open=bool(error or preview),
                              archived=archived, page=page, more=len(groups) > GROUPS_PAGE_SIZE)
-    return render_collaboration_page(user, 'Учебные группы', body, error=error, status=status)
+    return render_collaboration_page(user, 'Учебные группы', body, error=error, status=status,
+                                     back_url='/teacher' if user['role'] == 'teacher' else '/',
+                                     back_label='К кабинету' if user['role'] == 'teacher' else 'На главную')
 
 
 @app.get('/groups/assignments')
@@ -3099,7 +3101,8 @@ def skill_profile():
         body = render_skill_profile(profile_for(conn, user['id']), token, request.form if error else None)
     finally:
         conn.close()
-    return render_collaboration_page(user, 'Мои навыки и направление', body, error=error, status=status)
+    return render_collaboration_page(user, 'Мои навыки и направление', body, error=error, status=status,
+                                     back_url='/profile', back_label='К профилю')
 
 
 @app.route('/teams')
@@ -3118,7 +3121,9 @@ def teams_directory():
         body = render_directory(candidates,projects,invitations,token,filters,user['role']=='student')
     finally:
         conn.close()
-    return render_collaboration_page(user,'Участники и приглашения',body)
+    return render_collaboration_page(user,'Участники и приглашения',body,
+                                     back_url='/teacher' if user['role'] == 'teacher' else '/',
+                                     back_label='К кабинету' if user['role'] == 'teacher' else 'На главную')
 
 
 @app.route('/teams/invite', methods=['POST'])
@@ -4167,12 +4172,12 @@ def teacher_cabinet():
                 </details>
                 <details class="ui-teacher-filters" {'open' if query or focus != 'all' or kind != 'all' or sort != 'oldest' or project_id is not None or queue['page'] > 1 else ''}><summary data-ui-icon="filter">Поиск и фильтры работ</summary>
                 <form class="teacher-filters" method="get">
-                    <input type="search" name="q" value="{escape(query)}"
-                        aria-label="Поиск проекта, автора или работы" placeholder="Найти проект, автора или работу">
-                    <select name="focus" aria-label="Состояние проектов">{focus_options}</select>
-                    <select name="project" aria-label="Проект очереди">{project_options}</select>
-                    <select name="kind" aria-label="Тип работы">{kind_options}</select>
-                    <select name="sort" aria-label="Порядок отправки работ">{sort_options}</select>
+                    <label>Поиск<input type="search" name="q" value="{escape(query, quote=True)}"
+                        aria-label="Поиск проекта, автора или работы" placeholder="Проект, автор или работа"></label>
+                    <label><span id="queue-focus-label">Состояние проектов</span><select name="focus" aria-labelledby="queue-focus-label">{focus_options}</select></label>
+                    <label><span id="queue-project-label">Проект очереди</span><select name="project" aria-labelledby="queue-project-label">{project_options}</select></label>
+                    <label><span id="queue-kind-label">Тип работы</span><select name="kind" aria-labelledby="queue-kind-label">{kind_options}</select></label>
+                    <label><span id="queue-sort-label">Порядок отправки работ</span><select name="sort" aria-labelledby="queue-sort-label">{sort_options}</select></label>
                     <button type="submit" data-ui-icon="filter">Показать</button>
                     <a href="/teacher" class="back">Сбросить</a>
                 </form></details>
@@ -4181,7 +4186,7 @@ def teacher_cabinet():
                     <section class="teacher-panel" id="task-attention"><h2>{attention_title}</h2>{attention_html}</section>
                 </div>
                 {cabinet_shortcuts(teacher=True)}
-                <details class="ds-teacher-projects" id="teacher-projects"><summary>Проекты учеников</summary><div class="section-title"><h2>Проекты</h2>
+                <details class="ds-teacher-projects" id="teacher-projects"><summary>Проекты учеников</summary><div class="section-title">
                     <span class="t-muted">Показано {len(visible_projects)} из {len(overview)}</span></div>
                 {projects_html}</details>
                 <details class="teacher-panel ds-guide"><summary>Как подключиться к проекту</summary><p>Передайте код ученику. Когда владелец проекта примет приглашение, подтвердите сопровождение.</p><a class="teacher-primary-link" href="/supervision">Руководитель проекта {icon('arrow')}</a></details>
