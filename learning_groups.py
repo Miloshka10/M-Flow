@@ -332,10 +332,9 @@ def render_groups(groups, user, token, preview=None, form_open=False, archived=0
     active_current = ' aria-current="page"' if not archived else ''
     archive_current = ' aria-current="page"' if archived else ''
     student_work = '<a href="/groups/assignments">Мои задания</a>' if user['role'] == 'student' else ''
-    body += (f'<nav class="group-actions" aria-label="Учебные группы"><a href="/groups"{active_current}>Действующие группы</a>'
+    body += (f'<nav class="group-actions group-sections" aria-label="Учебные группы"><a href="/groups"{active_current}>Действующие группы</a>'
              f'<a href="/groups?archive=1"{archive_current}>Архив групп</a>{student_work}</nav>')
-    if expanded:
-        body += form
+    body += form
     if preview:
         group, code = preview
         body += f'''<section class="group-panel"><h2>{escape(group['name'])}</h2><p>Учитель: {escape(group['teacher_name'])}</p><p class="group-text">{escape(group['description'])}</p>
@@ -343,9 +342,12 @@ def render_groups(groups, user, token, preview=None, form_open=False, archived=0
             <form method="post">{hidden_token(token)}<input type="hidden" name="action" value="join"><input type="hidden" name="code" value="{escape(code, quote=True)}"><button data-ui-icon="check">Подтвердить вступление</button></form></section>'''
     body += '<div class="group-list" aria-label="Мои учебные группы">'
     for group in groups:
-        body += f'''<a class="group-panel group-link" href="/groups/{group['id']}">{icon('groups')}<span>{'В архиве' if group['archived'] else 'Действующая группа'}</span><h2>{escape(group['name'])}</h2>
-            <p>Учитель: {escape(group['teacher_name'])}</p>{f'<p>Учеников: {group["members"]}</p>' if user['role'] == 'teacher' else ''}</a>'''
-    body += ('<p class="t-muted">Групп пока нет.</p>' if not groups else '') + '</div>' + ('' if expanded else form)
+        info = f' · Учеников: {group["members"]}' if user['role'] == 'teacher' else ''
+        body += f'''<a class="group-panel group-link" href="/groups/{group['id']}"><span class="group-symbol">{icon('groups')}</span>
+            <div><h2>{escape(group['name'])}</h2><p>Учитель: {escape(group['teacher_name'])}{info}</p></div>
+            {icon('arrow')}</a>'''
+    body += ('<p class="t-muted">В архиве пока нет групп.</p>' if archived else '<p class="t-muted">Групп пока нет.</p>') if not groups else ''
+    body += '</div>'
     return body + page_links('/groups', page, more, {'archive': archived})
 
 

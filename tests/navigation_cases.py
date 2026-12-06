@@ -110,7 +110,8 @@ class NavigationCases:
             for text in (label, 'Учебные группы', 'Меню', 'Мой профиль', '/settings',
                          'class="ui-profile-link" href="/profile"'):
                 self.assertIn(text, header)
-            for text in ('class="avatar"', 'href="/supervision"', 'action="/logout"', 'class="account-menu"'):
+            self.assertEqual('href="/supervision"' in header, uid == 1)
+            for text in ('class="avatar"', 'action="/logout"', 'class="account-menu"'):
                 self.assertNotIn(text, header)
             profile = self.client.get('/profile').text
             self.assertIn('Выйти из аккаунта', profile)
@@ -270,7 +271,7 @@ class NavigationCases:
         self.assertNotIn('Удаление участников доступно на доске проекта.', team)
         self.assertEqual(self.database_snapshot(), before)
 
-    def test_structure_four_sections_and_role_specific_return(self):
+    def test_project_sections_and_role_specific_return(self):
         from html.parser import HTMLParser
         class Links(HTMLParser):
             def __init__(self, text):
@@ -278,16 +279,16 @@ class NavigationCases:
             def handle_starttag(self, tag, attrs):
                 if tag == 'a': self.items.append(dict(attrs))
         for uid, expected, target in (
-            (3, ['home','projects','groups','results'], '/?project=2#my-projects'),
-            (1, ['home','review','projects','groups'], '/teacher#teacher-projects')):
+            (3, ['home','projects','groups','results','team'], '/?project=2#my-projects'),
+            (1, ['home','review','projects','groups','supervision'], '/teacher#teacher-projects')):
             self.sign_in(uid)
             page = self.client.get('/project/2').text
             sidebar = page.split('aria-label="Основные разделы">')[1].split('</nav>')[0]
             self.assertEqual([a['data-nav-key'] for a in Links(sidebar).items], expected)
             self.assertIn(f'href="{target}" class="back"', page)
             nav = page.split('<nav class="project-navigation"')[1].split('</nav>')[0]
-            self.assertEqual(nav.count('data-project-tab='), 4)
-            self.assertNotIn('/history', nav)
+            self.assertEqual(nav.count('data-project-tab='), 5)
+            self.assertIn('href="/project/2/history" data-project-tab="history"', nav)
             self.assertIn('/project/2/history', page)
             self.assertIn('/project/2/assessment', self.client.get('/project/2/preparation').text)
 

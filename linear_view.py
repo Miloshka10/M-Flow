@@ -58,7 +58,7 @@ def sidebar(user, projects, pid=None, stages=None, selected=0, tab='result'):
     content = (f'<div class="lx-sidebar-top"><a class="lx-workspace-switch" href="/next"><span class="lx-workspace-mark">M</span>M-Flow</a></div>'
                '<div class="lx-sidebar-scroll"><nav class="lx-nav-rows lx-nav-primary" aria-label="Разделы">'
                f'<a class="lx-nav-row" href="/next">{icon("folder")}<span>Проекты</span></a>'
-               f'<a class="lx-nav-row" href="{"/teacher#review-queue" if user["role"] == "teacher" else "/teams"}">{icon("review" if user["role"] == "teacher" else "team")}<span>{"Все проверки" if user["role"] == "teacher" else "Команды"}</span></a>'
+               f'<a class="lx-nav-row" href="{"/teacher/review" if user["role"] == "teacher" else "/teams"}">{icon("review" if user["role"] == "teacher" else "team")}<span>{"Все проверки" if user["role"] == "teacher" else "Команды"}</span></a>'
                f'<a class="lx-nav-row" href="/groups">{icon("groups")}<span>Учебные группы</span></a></nav>{steps}'
                f'<div class="lx-nav-group"><span class="lx-nav-label">Мои проекты</span>{links or "<p class=lw-muted>Проектов пока нет</p>"}</div></div>'
                f'<div class="lx-sidebar-bottom"><a class="lx-nav-row" href="{home}">{icon("home")} {"Кабинет" if user["role"] == "teacher" else "Главная"}</a>'
@@ -188,7 +188,7 @@ def register_linear_views(app, *, login_required, current_user, get_db, projects
                     rows_by_project[row['project_id']].append(row)
         cards = []
         teacher = user['role'] == 'teacher'
-        review_link = '<a class="lw-button" href="/teacher#review-queue">Все проверки</a>' if user['role'] == 'teacher' else ''
+        review_link = '<a class="lw-button" href="/teacher/review">Все проверки</a>' if user['role'] == 'teacher' else ''
         for p in projects:
             stages = stages_from_rows(rows_by_project[p['id']])
             accepted, current = stage_summary(stages)

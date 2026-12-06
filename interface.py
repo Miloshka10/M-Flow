@@ -123,7 +123,7 @@ def project_art():
 def shell_header(user, path, bell, query=None):
     teacher = user['role'] == 'teacher'
     home = '/teacher' if teacher else '/'
-    current = ('review' if path == '/teacher/review' else 'groups' if path.startswith('/groups') else 'team' if path.startswith(('/teams', '/skills'))
+    current = ('review' if path == '/teacher/review' else 'groups' if path.startswith('/groups') else 'team' if path.startswith('/teams') else 'profile' if path == '/skills' else 'supervision' if path == '/supervision'
                else 'next' if path == '/next' or path.startswith('/next/') else 'settings' if path == '/settings' else 'profile' if path.startswith('/profile')
                else 'projects' if path.startswith('/project/') else 'home' if path in ('/', '/teacher') else '')
     query = query or {}
@@ -133,10 +133,10 @@ def shell_header(user, path, bell, query=None):
     project_home = (f'/?project={selected}' if isinstance(selected, str) and selected.isascii()
                     and selected.isdigit() and len(selected) <= 18 and int(selected) > 0 else '/')
     items = ([('home', 'home', 'Кабинет', home), ('review', 'review', 'Проверка работ', '/teacher/review'), ('projects', 'folder', 'Проекты учеников', '/teacher#teacher-projects'),
-              ('groups', 'groups', 'Учебные группы', '/groups')]
+              ('groups', 'groups', 'Учебные группы', '/groups'), ('supervision', 'team', 'Руководство', '/supervision')]
              if teacher else [('home', 'home', 'Главная', '/'), ('projects', 'folder', 'Мои проекты', project_home + '#my-projects'),
                               ('groups', 'groups', 'Учебные группы', '/groups'),
-                              ('results', 'results', 'Мои результаты', project_home + '#student-results')])
+                              ('results', 'results', 'Мои результаты', project_home + '#student-results'), ('team', 'team', 'Участники и приглашения', '/teams')])
     def links():
         return ''.join(f'<a href="{url}" class="ui-nav-link" data-nav-key="{key}"'
                        + (' aria-current="page"' if current == key else '')
