@@ -32,6 +32,13 @@ class WorkHistoryCases:
         self.assertIn('Открытые замечания к файлам · 1', page)
         self.assertIn(target, page)
         self.history_stage(user=1, project=2, revision=3, action='return', teacher_comment='Attach revision')
+        self.sign_in(3)
+        editor = self.client.get('/next/project/2?stage=1')
+        self.assertEqual(editor.status_code, 200)
+        for text in ('Что исправить в файлах', 'Specify units', 'first.txt', 'сдача №1', target):
+            self.assertIn(text, editor.text)
+        self.sign_in(2)
+        self.assertNotIn(target, self.client.get('/next/project/2?stage=1').text)
         self.history_stage(project=2, revision=4, result='Third', attachments=[(BytesIO(b'Revised'), 'second.txt')])
         self.sign_in(1)
         history = self.client.get(project + '/history').text
