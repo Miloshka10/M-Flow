@@ -4,7 +4,7 @@ from unittest import TestCase
 from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 
-from attachment_text import extract_excerpt
+from attachment_text import EXCERPT_SIZE, extract_excerpt, review_passages
 import submission_analysis
 
 
@@ -40,6 +40,43 @@ class SubmissionAnalysisTests(TestCase):
         self.assertEqual(report['checks'][0]['attachment'], 16)
         self.assertIn('для скачивания', report['files'][1]['coverage'])
         self.assertIn('откройте оригиналы', report['recommendation'])
+
+    def test_long_presentation_quotes_the_final_slide_in_presentation_order(self):
+        def slides(last):
+            data = BytesIO()
+            with ZipFile(data, 'w') as archive:
+                order = [2, 3, 4, 5, 6, 7, 8, 1]
+                archive.writestr('ppt/presentation.xml', '<presentation xmlns:r="urn:rel"><sldIdLst>'
+                                 + ''.join(f'<sldId r:id="r{i}"/>' for i in order) + '</sldIdLst></presentation>')
+                archive.writestr('ppt/_rels/presentation.xml.rels', '<Relationships>'
+                                 + ''.join(f'<R Id="r{i}" Type="urn:/slide" Target="slides/slide{i}.xml"/>'
+                                           for i in order) + '</Relationships>')
+                for i in order:
+                    text = last if i == 1 else 'Введение в проект. ' * 35
+                    archive.writestr(f'ppt/slides/slide{i}.xml', '<p xmlns="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                                     f'<t>{text}</t></p>')
+            return data.getvalue()
+
+        for evidence in ('Температура воды 22 °C', 'Материалы приложены'):
+            sources, coverage = review_passages('замеры.pptx', slides(evidence), ['Температура воды'])
+            self.assertLessEqual(sum(len(value) for _, value in sources), EXCERPT_SIZE)
+            self.assertIn('фрагменты', coverage)
+            self.assertEqual(any('22 °C' in text for _, text in sources), '22 °C' in evidence)
+            if '22 °C' in evidence:
+                self.assertIn(('Слайд 8', evidence), sources)
+
+    def test_pdf_citation_opens_the_page_that_supplied_the_verified_quote(self):
+        sources = [dict(id='file-2-2', label='table.pdf', page=6, location='Страница 6',
+                        attachment=2, text='Среднее: 22 °C')]
+        check = dict(criterion='Результат', status='found', source='file-2-2', quote='22 °C')
+        payload = dict(summary='Есть результат', suggestions=[], checks=[check])
+        report = submission_analysis.normalize_report(payload, sources)
+        report.update(model='test', created_at='2026-12-07', files=[], recommendation='Сверьте результат.')
+        self.assertIn('href="/project/1/attachments/2/preview?page=6"', submission_analysis.render_report(1, report))
+        check['quote'] = '40 °C'
+        missing = submission_analysis.normalize_report(payload, sources)['checks'][0]
+        self.assertEqual(missing['status'], 'missing')
+        self.assertIsNone(missing['page'])
 
     def test_cloud_review_uses_teacher_request_and_checks_citations(self):
         reply = dict(summary='Есть результат', suggestions=[], checks=[
