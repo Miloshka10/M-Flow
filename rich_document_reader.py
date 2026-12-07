@@ -76,7 +76,7 @@ def sheet_cells(row, strings):
     return cells
 
 
-def spreadsheet_text(content):
+def spreadsheet_text(content, *, located=False):
     with ZipFile(BytesIO(content)) as archive:
         names, read = xml_members(archive)
         workbook = read('xl/workbook.xml')
@@ -110,8 +110,9 @@ def spreadsheet_text(content):
                     limited |= len(cells) > 12
                     lines.append(' | '.join(cells[:12]))
             if lines:
-                sections.append('Лист «' + sheet.get('name', '') + '»\n' + '\n'.join(lines))
-        return '\n\n'.join(sections), 'Прочитана часть таблицы' if limited else FULL_TEXT
+                label = 'Лист «' + sheet.get('name', '') + '»'
+                sections.append((label, '\n'.join(lines)) if located else label + '\n' + '\n'.join(lines))
+        return (sections if located else '\n\n'.join(sections)), 'Прочитана часть таблицы' if limited else FULL_TEXT
 
 
 def ocr_command(image_path):
@@ -153,13 +154,16 @@ def image_text(content):
         return recognize(ImageOps.exif_transpose(image))
 
 
-def pdf_text(content):
+def pdf_text(content, *, located=False):
     import pypdfium2 as pdfium
 
     with closing(pdfium.PdfDocument(content)) as pdf:
         sections, recognized, omitted, unavailable = [], 0, len(pdf) > PDF_PAGES, ''
         scans = 0
-        for number in range(min(len(pdf), PDF_PAGES)):
+        pages = list(range(min(len(pdf), PDF_PAGES)))
+        if located and len(pdf) > PDF_PAGES:
+            pages[-1] = len(pdf) - 1
+        for number in pages:
             with closing(pdf[number]) as page, closing(page.get_textpage()) as text_page:
                 text = text_page.get_text_bounded().strip()
                 if len(text) < 20:
@@ -176,12 +180,12 @@ def pdf_text(content):
                     else:
                         omitted = True
                 if text:
-                    sections.append(f'Страница {number + 1}\n{text}')
+                    sections.append((f'Страница {number + 1}', text) if located else f'Страница {number + 1}\n{text}')
         if recognized:
             coverage = 'Распознана часть PDF. Сверьте с оригиналом' if omitted else OCR_STATUS
         else:
             coverage = unavailable or ('Прочитана часть PDF' if omitted else FULL_TEXT)
-        return '\n\n'.join(sections), coverage
+        return (sections if located else '\n\n'.join(sections)), coverage
 
 
 def visual_preview(content, kind, number):
@@ -225,6 +229,16 @@ def main(kind):
             raise ValueError('Invalid size')
         result = visual_preview(content, kind, int(sys.argv[3]))
         sys.stdout.buffer.write(json.dumps(result).encode())
+        return
+    if sys.argv[2:] == ['sections'] and kind in ('pdf', 'xlsx'):
+        if not 0 < len(content) <= FILE_SIZE:
+            raise ValueError('Invalid size')
+        reader = pdf_text if kind == 'pdf' else spreadsheet_text
+        sections, coverage = reader(content, located=True)
+        if any(len(text) > 32768 for _, text in sections):
+            coverage = 'Прочитана часть документа. Сверьте с оригиналом'
+        result = dict(sections=[(label, text[:32768]) for label, text in sections], coverage=coverage)
+        sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode())
         return
     text, coverage = '', 'Текст извлечь не удалось'
     if 0 < len(content) <= FILE_SIZE:

@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from attachment_text import FULL_TEXT, extract_excerpt
+from attachment_text import FULL_TEXT, extract_excerpt, review_passages
 from rich_document_reader import OCR_STATUS
 
 
@@ -91,6 +91,14 @@ class RichAttachmentTests(unittest.TestCase):
         self.assertIn('A1: Температура, °C | B1: 20.1', text)
         self.assertIn('A2: Итог | B2: 20.1', text)
         self.assertNotIn('AVERAGE', text)
+
+    def test_review_sources_keep_pdf_pages_and_spreadsheet_locations(self):
+        text = 'Three sensor readings: 20.1, 20.2, 20.3.'
+        pages, status = review_passages('example.pdf', text_pdf(text), ['sensor'])
+        self.assertEqual(status, FULL_TEXT)
+        self.assertEqual(pages, [('Страница 1', text)])
+        sheets, status = review_passages('example.xlsx', workbook('<row><c r="A1"><v>22</v></c></row>'), [])
+        self.assertEqual(sheets, [('Лист «Измерения»', 'A1: 22')])
 
     def test_document_limits_and_worker_timeout_are_explicit(self):
         rows = ''.join(f'<row><c r="A{i}"><v>{i}</v></c></row>' for i in range(1, 31))

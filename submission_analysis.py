@@ -6,7 +6,7 @@ import os
 import re
 from threading import BoundedSemaphore
 
-from attachment_text import FULL_TEXT, SUPPORTED_EXTENSIONS, extension, extract_excerpt
+from attachment_text import FULL_TEXT, SUPPORTED_EXTENSIONS, extension, review_passages
 from database import execute_schema
 from deadlines import format_timestamp
 
@@ -161,6 +161,8 @@ def normalize_report(payload, sources):
         if status == 'missing' or not (source and quote and quote in source['text']):
             status, quote, source = 'missing', '', None
         checks.append(dict(criterion=label, status=status, quote=quote,
+                           location=source.get('location', '') if source else '',
+                           page=source.get('page') if source else None,
                            label=source['label'] if source else '', attachment=source.get('attachment') if source else None))
     summary = clip(payload.get('summary'), 650)
     suggestions = [item for value in payload['suggestions'][:3] if (item := clip(value, 360))]
@@ -186,12 +188,21 @@ def analyze(model, submission, attachment_inputs, stage, instructions, terms, *,
         raise AnalysisUnavailable('Модель выполняет другой анализ. Повторите чуть позже.')
     connection = None if cloud else HTTPConnection('127.0.0.1', port, timeout=80)
     try:
+        queries = [*stage_criteria, submission['teacher_comment'] or '', instructions]
+        if terms:
+            queries.extend(terms[key] or '' for key in ('goal', 'materials'))
         for file_id, name, content in attachment_inputs:
-            excerpt, coverage = extract_excerpt(name, content)
+            passages, coverage = review_passages(name, content, queries)
             files.append(dict(id=file_id, name=name, coverage=coverage))
             limited |= coverage != FULL_TEXT
-            if excerpt:
-                sources.append(dict(id=f'file-{file_id}', label=name, text=excerpt, attachment=file_id))
+            for index, (location, excerpt) in enumerate(passages, 1):
+                source_id = f'file-{file_id}' if index == 1 else f'file-{file_id}-{index}'
+                source = dict(id=source_id, label=name, text=excerpt, attachment=file_id)
+                if location:
+                    source['location'] = location
+                    if extension(name) == 'pdf':
+                        source['page'] = int(location.split()[-1])
+                sources.append(source)
         sources.append(dict(id='description', label='Описание этапа', text=result[:3000]))
         data = dict(stage=stage, stage_goal=instructions, teacher_comment=clip(submission['teacher_comment'], 750),
                     assignment={key: clip(terms[key], limit) for key, limit in (
@@ -247,6 +258,11 @@ def render_report(project_id, report):
             source = escape(item['label'])
             if item['attachment']:
                 source = f'<a href="/project/{project_id}/attachments/{item["attachment"]}">{source}</a>'
+                if item.get('page'):
+                    source += (f' · <a href="/project/{project_id}/attachments/{item["attachment"]}'
+                               f'/preview?page={int(item["page"])}">{escape(item["location"])}</a>')
+                elif item.get('location'):
+                    source += ' · ' + escape(item['location'])
             citation = f'<blockquote>{escape(item["quote"])}</blockquote><p class="t-muted">Источник · {source}</p>'
         checks.append(f'<li><strong>{escape(item["criterion"])}</strong> · {STATUS[item["status"]]}{citation}</li>')
     suggestions = ''.join(f'<li>{escape(item)}</li>' for item in report['suggestions'])
