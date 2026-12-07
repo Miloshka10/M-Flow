@@ -250,7 +250,7 @@ def analyze(model, submission, attachment_inputs, stage, instructions, terms, *,
     return dict(report, files=files, recommendation=next_step)
 
 
-def render_report(project_id, report):
+def render_report(project_id, report, *, editable_comment=False):
     checks = []
     for item in report['checks']:
         citation = ''
@@ -265,11 +265,17 @@ def render_report(project_id, report):
                     source += ' · ' + escape(item['location'])
             citation = f'<blockquote>{escape(item["quote"])}</blockquote><p class="t-muted">Источник · {source}</p>'
         checks.append(f'<li><strong>{escape(item["criterion"])}</strong> · {STATUS[item["status"]]}{citation}</li>')
-    suggestions = ''.join(f'<li>{escape(item)}</li>' for item in report['suggestions'])
+    action = (' <button type="button" class="secondary" data-use-suggestion hidden '
+              'aria-controls="review-comment">В комментарий</button>' if editable_comment else '')
+    suggestions = ''.join(f'<li><span data-suggestion-text>{escape(item)}</span>{action}</li>'
+                          for item in report['suggestions'])
+    feedback = ('<p role="status" data-suggestion-status></p>'
+                '<script defer src="/static/review-suggestion.js"></script>'
+                if editable_comment and suggestions else '')
     files = ''.join(f'<li><a href="/project/{project_id}/attachments/{item["id"]}">{escape(item["name"])}</a>'
                     f' · {escape(item["coverage"])}</li>' for item in report['files'])
     return (f'<p class="t-muted">{escape(report["model"])} · {format_timestamp(report["created_at"])}</p>'
             f'<p>{escape(report["summary"])}</p><p><strong>Рекомендация</strong> · {escape(report["recommendation"])}</p>'
             f'<details open><summary>Критерии и цитаты</summary><ul>{"".join(checks)}</ul></details>'
-            + (f'<h4>Что сделать дальше</h4><ol>{suggestions}</ol>' if suggestions else '')
+            + (f'<h4>Что сделать дальше</h4><ol>{suggestions}</ol>{feedback}' if suggestions else '')
             + (f'<details open><summary>Что удалось прочитать</summary><ul>{files}</ul></details>' if files else ''))
