@@ -59,7 +59,7 @@ class InterfaceV3Tests(unittest.TestCase):
         self.assertIn('&lt;teacher&gt;', html)
         self.assertIn('Принято 0 из 5 этапов', html)
         self.assertIn('data-home-step="revise"', html)
-        self.assertIn('href="/project/1/stages#stage-1-result"', html)
+        self.assertIn('href="/next/project/1?stage=1"', html)
         self.assertNotIn('preview-tools', html)
 
 

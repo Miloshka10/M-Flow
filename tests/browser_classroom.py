@@ -195,7 +195,7 @@ def exercise(browser, base):
     student.get_by_label('Пояснение', exact=True).fill(note)
     student.get_by_label('Файлы для сдачи').set_input_files(
         {'name': 'too-large.pdf', 'mimeType': 'application/pdf', 'buffer': bytes(2 * 1024 * 1024 + 1)})
-    student.get_by_role('button', name='Отправить учителю').click()
+    student.get_by_role('button', name='Отправить исправления').click()
     expect(student.get_by_role('alert').filter(has_text='too-large.pdf')).to_be_visible()
     expect(student.get_by_label('Пояснение', exact=True)).to_have_value(note)
     files = [{'name': 'measurements.txt', 'mimeType': 'text/plain', 'buffer': b'Measurement v2'}]

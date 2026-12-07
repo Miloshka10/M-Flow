@@ -9,6 +9,10 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 
+def without_diff_tags(page):
+    return re.sub(r'</?(?:del|ins)>', '', page)
+
+
 class CenterForms(HTMLParser):
     def __init__(self, html):
         super().__init__()
@@ -172,8 +176,8 @@ class ReviewCenterCases:
         self.assertEqual(self.history_stage(revision=2, result='Исправленная сдача центра').status_code, 302)
         self.sign_in(1)
         page = self.client.get('/teacher/review?work=stage-1-1').text
-        self.assertIn('Исправленная сдача центра', page)
-        self.assertIn('Первая сдача центра', page)
+        self.assertIn('Исправленная сдача центра', without_diff_tags(page))
+        self.assertIn('Первая сдача центра', without_diff_tags(page))
         self.assertIn('Добавьте сравнение', page)
         self.assertTrue(all(area['text'] == '' for area in CenterForms(page).textareas
                             if area['name'] == 'teacher_comment'))
@@ -198,7 +202,7 @@ class ReviewCenterCases:
         self.sign_in(1)
         page = self.client.get('/teacher/review?work=defense-1').text
         for text in ('Первое видео', 'Видео с новым звуком', 'Проверьте звук', 'https://example.com/new'):
-            self.assertIn(text, page)
+            self.assertIn(text, without_diff_tags(page))
         self.assertEqual(self.center_decide('defense-1', revision=3, comment='Звук исправлен').status_code, 302)
         with closing(self.module.get_db()) as conn:
             self.assertEqual(conn.execute('SELECT state FROM project_defenses WHERE project_id=1').fetchone()['state'], 'accepted')
@@ -226,7 +230,7 @@ class ReviewCenterCases:
         response = self.center_decide(revision=1, comment='<b>Старая вкладка учителя</b>')
         self.assertEqual(response.status_code, 400)
         self.assertIn('&lt;b&gt;Старая вкладка учителя&lt;/b&gt;', response.text)
-        self.assertIn('Отправка два', response.text)
+        self.assertIn('Отправка два', without_diff_tags(response.text))
         self.assertEqual(self.database_snapshot(), before)
         self.assertFalse(any(area['text'] == '<b>Старая вкладка учителя</b>'
                              for area in CenterForms(response.text).textareas if area['name'] == 'teacher_comment'))
@@ -282,8 +286,8 @@ class ReviewCenterCases:
         self.history_stage(revision=3, result='Новая версия выбранного этапа')
         self.sign_in(1)
         page = self.client.get('/teacher/review?work=stage-1-1').text
-        self.assertIn('Исходная версия выбранного этапа', page)
-        self.assertIn('Новая версия выбранного этапа', page)
+        self.assertIn('Исходная версия выбранного этапа', without_diff_tags(page))
+        self.assertIn('Новая версия выбранного этапа', without_diff_tags(page))
         self.assertIn('Уточните эксперимент', page)
         self.assertNotIn('Промежуточный несданный текст', page)
         self.assertNotIn('Другая работа — видеозащита', page)
