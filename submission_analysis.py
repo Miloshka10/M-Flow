@@ -1,6 +1,6 @@
 """Teacher-requested Ollama reports for an exact version of a stage."""
 from html import escape
-from http.client import HTTPConnection, HTTPException
+from http.client import HTTPConnection, HTTPSConnection, HTTPException
 import json
 import os
 import re
@@ -54,6 +54,38 @@ def initialize_analysis(conn):
         created_at TEXT NOT NULL DEFAULT (CAST(CURRENT_TIMESTAMP AS TEXT)),
         PRIMARY KEY(history_id,teacher_id)
     )""")
+
+
+CLOUD_MODEL = 'openai/gpt-oss-120b'
+
+
+def review_model():
+    if os.environ.get('M_FLOW_REVIEW_PROVIDER') == 'groq':
+        return CLOUD_MODEL if os.environ.get('M_FLOW_GROQ_API_KEY', '').strip() else ''
+    return configured_model()
+
+
+def cloud_reply(messages):
+    key = os.environ.get('M_FLOW_GROQ_API_KEY', '').strip()
+    if review_model() != CLOUD_MODEL or not key:
+        raise AnalysisUnavailable('Облачный разбор отключён.')
+    connection = HTTPSConnection('api.groq.com', timeout=40)
+    try:
+        instructions = messages[0]['content'] + '\nВерни JSON по схеме: ' + json.dumps(SCHEMA)
+        messages = [dict(role='system', content=instructions), *messages[1:]]
+        body = json.dumps(dict(model=CLOUD_MODEL, messages=messages,
+                               response_format={'type': 'json_object'},
+                               max_completion_tokens=3000)).encode()
+        connection.request('POST', '/openai/v1/chat/completions', body,
+                           {'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
+        with connection.getresponse() as response:
+            if response.status == 429:
+                raise AnalysisUnavailable('Достигнут лимит облачной модели. Повторите позже.')
+            if response.status != 200:
+                raise AnalysisUnavailable('Облачный сервис не смог выполнить разбор.')
+            return json.loads(response.read(65537))['choices'][0]['message']['content']
+    finally:
+        connection.close()
 
 
 def configured_model():
@@ -138,19 +170,21 @@ def normalize_report(payload, sources):
 
 
 def analyze(model, submission, attachment_inputs, stage, instructions, terms, *, stage_criteria=()):
-    try:
-        port = int(os.environ.get('M_FLOW_OLLAMA_PORT', '11434'))
-        if not 1 <= port <= 65535:
-            raise ValueError
-    except ValueError as error:
-        raise AnalysisUnavailable('Некорректный порт локальной модели.') from error
+    cloud = model == CLOUD_MODEL
+    if not cloud:
+        try:
+            port = int(os.environ.get('M_FLOW_OLLAMA_PORT', '11434'))
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError as error:
+            raise AnalysisUnavailable('Некорректный порт локальной модели.') from error
     result = submission['result'] or ''
     sources = []
     files = []
     limited = len(result) > 3000
     if not MODEL_LOCK.acquire(blocking=False):
         raise AnalysisUnavailable('Модель выполняет другой анализ. Повторите чуть позже.')
-    connection = HTTPConnection('127.0.0.1', port, timeout=80)
+    connection = None if cloud else HTTPConnection('127.0.0.1', port, timeout=80)
     try:
         for file_id, name, content in attachment_inputs:
             excerpt, coverage = extract_excerpt(name, content)
@@ -169,25 +203,31 @@ def analyze(model, submission, attachment_inputs, stage, instructions, terms, *,
             data['stage_criteria'] = list(stage_criteria)
             prompt += ('\nЕсли передан stage_criteria, проверь каждый из заданных критериев отдельно. '
                        'Перенеси его название в criterion дословно, даже если подтверждение частичное.')
-        options = {'think': False} if 'qwen3' in model.lower() else {}
-        body = json.dumps(dict(model=model, stream=False, format=SCHEMA, keep_alive='5m', **options,
-                               messages=[dict(role='system', content=prompt),
-                                         dict(role='user', content=json.dumps(data, ensure_ascii=False))],
-                               options=dict(temperature=0, num_ctx=8192, num_predict=1000)), ensure_ascii=False).encode()
-        connection.request('POST', '/api/chat', body, {'Content-Type': 'application/json'})
-        with connection.getresponse() as response:
-            if response.status == 404:
-                raise AnalysisUnavailable('Выбранная модель отсутствует в локальной Ollama.')
-            if response.status != 200:
-                raise AnalysisUnavailable('Локальная модель не смогла выполнить разбор.')
-            reply = json.loads(response.read(64 * 1024 + 1))
-        report = normalize_report(json.loads(reply['message']['content']), sources)
+        messages = [dict(role='system', content=prompt),
+                    dict(role='user', content=json.dumps(data, ensure_ascii=False))]
+        if cloud:
+            content = cloud_reply(messages)
+        else:
+            options = {'think': False} if 'qwen3' in model.lower() else {}
+            body = json.dumps(dict(model=model, stream=False, format=SCHEMA, keep_alive='5m', **options,
+                                   messages=messages,
+                                   options=dict(temperature=0, num_ctx=8192, num_predict=1000)), ensure_ascii=False).encode()
+            connection.request('POST', '/api/chat', body, {'Content-Type': 'application/json'})
+            with connection.getresponse() as response:
+                if response.status == 404:
+                    raise AnalysisUnavailable('Выбранная модель отсутствует в локальной Ollama.')
+                if response.status != 200:
+                    raise AnalysisUnavailable('Локальная модель не смогла выполнить разбор.')
+                reply = json.loads(response.read(64 * 1024 + 1))
+            content = reply['message']['content']
+        report = normalize_report(json.loads(content), sources)
     except (OSError, HTTPException) as error:
-        raise AnalysisUnavailable('Локальная модель недоступна или не успела ответить.') from error
-    except (ValueError, TypeError, KeyError) as error:
+        raise AnalysisUnavailable('Модель недоступна или не успела ответить.') from error
+    except (ValueError, TypeError, KeyError, IndexError) as error:
         raise AnalysisUnavailable('Модель вернула неполный разбор. Повторите запрос.') from error
     finally:
-        connection.close()
+        if connection is not None:
+            connection.close()
         MODEL_LOCK.release()
     states = {check['status'] for check in report['checks']}
     if states == {'found'} and not limited:
