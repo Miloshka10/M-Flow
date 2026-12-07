@@ -5,6 +5,7 @@ from html import escape
 import json
 
 from flask import get_flashed_messages, request
+import material_notes
 import project_criteria
 from submission_attachments import attachment_metadata
 from interface import APPEARANCE_VERSION, appearance_assets, icon, theme_button
@@ -103,7 +104,19 @@ def student_stage_tools(pid, number, tasks, files, student_id):
             + '</section>')
 
 
-def project_page(user, projects, project, stages, tasks, history, members, token, selected, criteria, files, *, submitted=None, error="", unsaved="", upload_names=()):
+def revision_notes(pid, notes):
+    if not notes:
+        return ''
+    items = []
+    for note in notes:
+        url = material_notes.link(pid, note['attachment_id'], note['page'], note['id'])
+        items.append(f'<li><p>{escape(note["message"])}</p>'
+                     f'<a href="{url}" target="_blank" rel="noopener">{escape(note["filename"])}'
+                     f' · сдача №{note["attempt"]} {icon("external")}</a></li>')
+    return '<aside class="studio-tool"><h2>Что исправить в файлах</h2><ul>' + ''.join(items) + '</ul></aside>'
+
+
+def project_page(user, projects, project, stages, tasks, history, members, token, selected, criteria, files, notes, *, submitted=None, error="", unsaved="", upload_names=()):
     pid, name = project['id'], project['name']
     model = stage_model(stages)
     initial_tab = request.args.get('tab', 'result')
@@ -131,6 +144,8 @@ def project_page(user, projects, project, stages, tasks, history, members, token
             if attachments and not student:
                 links = ''.join(f'<li><a href="/project/{pid}/attachments/{file["id"]}/preview">{escape(file["filename"])}</a></li>' for file in attachments)
                 content = f'<section><h3>Файлы сдачи</h3><ul>{links}</ul></section>' + content
+        if student and status == 'returned':
+            content = revision_notes(pid, notes) + content
         if student and not has_teacher and status in ('progress', 'returned'):
             connect = (f' <a href="/supervision?project={pid}">Подключить учителя {icon("arrow")}</a>'
                        if project['owner_id'] == user['id'] else ' Попросите владельца подключить учителя.')
@@ -223,11 +238,16 @@ def register_linear_views(app, *, login_required, current_user, get_db, projects
                 WHERE project_id=? AND kind='stage' AND event='submit' GROUP BY number""", (project_id,)).fetchall()
             metadata = attachment_metadata(conn, [row['id'] for row in last_submissions])
             files = {row['number']: metadata.get(row['id'], ()) for row in last_submissions}
+            _, current = stage_summary(stages)
+            notes = ()
+            if user['role'] == 'student' and current and stage_needs_revision(current):
+                submission_id = next((row['id'] for row in last_submissions if row['number'] == current['number']), None)
+                if submission_id:
+                    notes = material_notes.open_stage_notes(conn, project_id, current['number'], submission_id)
             history = recent_history(conn, project_id)
             members = members_for_project(project_id, connection=conn)
             projects = projects_for_user(connection=conn)
             tasks = tasks_for_project(project_id, connection=conn)
-        _, current = stage_summary(stages)
         try:
             selected = int(request.args.get('stage', current['number'] if current else 5))-1
         except (ValueError, TypeError):
@@ -237,5 +257,5 @@ def register_linear_views(app, *, login_required, current_user, get_db, projects
         selected = max(0, min(4, selected))
         if current and selected >= current['number']:
             selected = current['number']-1
-        return project_page(user, projects, project, stages, tasks, history, members, token(), selected, criteria, files,
+        return project_page(user, projects, project, stages, tasks, history, members, token(), selected, criteria, files, notes,
                             submitted=submitted, error=error, unsaved=unsaved, upload_names=upload_names)

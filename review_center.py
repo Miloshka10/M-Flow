@@ -16,7 +16,7 @@ from grading import CRITERIA, MAX_SCORE
 from interface import icon
 from material_links import safe_web_url
 import project_criteria
-from material_notes import link as material_note_url
+from material_notes import link as material_note_url, open_stage_notes
 from teacher_overview import visible_teacher_projects
 from submission_attachments import attachment_metadata, render_attachments
 from submission_analysis import render_report
@@ -99,11 +99,7 @@ def context_for(conn, item, record):
     files = attachment_metadata(conn, file_ids)
     open_notes = []
     if item['kind'] == 'stage' and current_id:
-        open_notes = conn.execute("""SELECT n.id,n.attachment_id,n.page,n.message,a.filename,h.attempt
-            FROM work_history h JOIN submission_attachments a ON a.history_id=h.id
-            JOIN material_notes n ON n.attachment_id=a.id
-            WHERE h.project_id=? AND h.kind='stage' AND h.number=? AND h.id<=? AND n.resolved_file IS NULL
-            ORDER BY h.id DESC,n.id DESC""", (item['project_id'], record['number'], current_id)).fetchall()
+        open_notes = open_stage_notes(conn, item['project_id'], record['number'], current_id)
     return dict(previous=dict(previous) if previous else None, decision=dict(decision) if decision else None,
                 current_files=files.get(current_id, ()), previous_files=files.get(previous_id, ()), open_notes=open_notes)
 

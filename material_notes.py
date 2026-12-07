@@ -27,6 +27,14 @@ def stage_notes(conn, pid, file):
         (pid, file['number'], file['history_id'], file['id'])).fetchall()
 
 
+def open_stage_notes(conn, pid, number, submission_id):
+    return conn.execute("""SELECT n.id,n.attachment_id,n.page,n.message,a.filename,h.attempt
+            FROM work_history h JOIN submission_attachments a ON a.history_id=h.id
+            JOIN material_notes n ON n.attachment_id=a.id
+            WHERE h.project_id=? AND h.kind='stage' AND h.number=? AND h.id<=? AND n.resolved_file IS NULL
+            ORDER BY h.id DESC,n.id DESC""", (pid, number, submission_id)).fetchall()
+
+
 def link(pid, attachment, page, note):
     return f'/project/{pid}/attachments/{attachment}/preview?page={page}#note-{note}'
 
