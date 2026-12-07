@@ -1,10 +1,17 @@
 from datetime import datetime, timezone
 import unittest
 
-from review_center import wait_label, work_project
+from review_center import compare_descriptions, wait_label, work_project
 
 
 class ReviewCenterUnits(unittest.TestCase):
+    def test_comparison_marks_only_edits_and_escapes_student_input(self):
+        old, new = compare_descriptions('Итог: 10 кг', 'Итог: 12 кг')
+        self.assertEqual(old, 'Итог: <del>10</del> кг')
+        self.assertEqual(new, 'Итог: <ins>12</ins> кг')
+        self.assertEqual(compare_descriptions('', '<script>')[1], '<ins>&lt;script&gt;</ins>')
+        self.assertEqual(compare_descriptions('А\nБ', 'А\nБ'), ('А\nБ', 'А\nБ'))
+
     def test_wait_is_elapsed_from_submission_and_not_a_student_deadline(self):
         now = datetime(2026, 10, 30, 12, tzinfo=timezone.utc)
         self.assertEqual(wait_label('2026-10-29T15:00:00+03:00', now), 'Ожидает 1 дн.')
