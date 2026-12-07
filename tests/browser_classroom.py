@@ -56,11 +56,11 @@ def login(page, url, username):
     page.wait_for_url(url.removesuffix('/login') + ('' if urlsplit(url).path.startswith('/teacher') else '/'))
 
 
-def submit_stage(page, result, presentation=False):
+def submit_stage(page, result, presentation=False, *, revision=False):
     page.locator('textarea[name="result"]').fill(result)
     if presentation:
         page.get_by_label('Ссылка на презентацию').fill('https://example.com/slides')
-    page.get_by_role('button', name='Отправить учителю').click()
+    page.get_by_role('button', name='Отправить исправления' if revision else 'Отправить учителю').click()
     expect(page.get_by_text('Этап отправлен учителю на проверку.', exact=True)).to_be_visible()
 
 
@@ -202,7 +202,7 @@ def exercise(browser, base):
     files.extend(rich_test_uploads() if real_analysis else rich_test_uploads()[:2])
     student.get_by_label('Файлы для сдачи').set_input_files(files)
     student.get_by_label('Файл для критерия').select_option(label='report.pdf')
-    submit_stage(student, 'Средняя температура 20 градусов Цельсия')
+    submit_stage(student, 'Средняя температура 20 градусов Цельсия', revision=True)
     teacher.goto(assignment_url)
     if real_analysis:
         import subprocess
