@@ -4,6 +4,7 @@ Routes authorize the teacher/project before calling these bounded readers. Decis
 use the original stage/defense handlers, including their write lock and revision.
 """
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from html import escape
 import json
 import re
@@ -193,6 +194,20 @@ def render_analysis(item, context, params, token):
         {form}{feedback}{output}</section>'''
 
 
+def compare_descriptions(before, after):
+    """Mark edits independently in both versions, preserving all original whitespace."""
+    old = re.findall(r'\s+|\w+|[^\w\s]', before or '')
+    new = re.findall(r'\s+|\w+|[^\w\s]', after or '')
+    left, right = [], []
+    for operation, i, j, k, end in SequenceMatcher(None, old, new).get_opcodes():
+        removed = escape(''.join(old[i:j]))
+        added = escape(''.join(new[k:end]))
+        left.append(f'<del>{removed}</del>' if removed and operation != 'equal' else removed)
+        right.append(f'<ins>{added}</ins>' if added and operation != 'equal' else added)
+    empty = 'Описание не указано.'
+    return ''.join(left) or empty, ''.join(right) or empty
+
+
 def render_detail(item, record, context, params, token, explicit=False, error='', submitted=None):
     back = f'<a class="action-link rc-mobile-back" href="{escape(center_url(params), quote=True)}">{icon("arrow-left")} К списку работ</a>'
     html = f'<section class="rc-detail" id="review-detail" tabindex="-1" aria-labelledby="detail-title" data-mobile-hidden="{str(not explicit).lower()}">{back}'
@@ -228,8 +243,11 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
         html += '<a class="rc-jump" href="#review-decision">Перейти к решению ↓</a>'
     html += '<div class="rc-section"><h3>' + ('Сравнение отправок' if previous else 'Текущая работа') + '</h3>'
     if previous:
+        old_text, new_text = compare_descriptions(previous['result'], result)
+        if (previous['result'] or '') == (result or ''):
+            html += '<p class="rc-hint">Текст описания без изменений.</p>'
         previous_attachments = render_attachments(pid, previous_files, other_files=current_files, previous=True)
-        html += f'<div class="rc-comparison"><article class="rc-version" data-version="previous"><h4>Предыдущая сдача</h4><small>{format_timestamp(previous["recorded_at"])}</small><p class="rc-result">{escape(previous["result"] or "Описание не указано.")}</p>{material(previous["resource_url"], "Материал прошлой сдачи")}{previous_attachments}</article><article class="rc-version" data-version="current"><h4>Новая сдача</h4><small>{format_timestamp(date)}</small><p class="rc-result">{escape(result or "Описание не указано.")}</p>{material(url, "Открыть презентацию" if item["kind"] == "stage" else "Смотреть видеозащиту")}{current_attachments}</article></div>'
+        html += f'<div class="rc-comparison"><article class="rc-version" data-version="previous"><h4>Предыдущая сдача</h4><small>{format_timestamp(previous["recorded_at"])}</small><p class="rc-result">{old_text}</p>{material(previous["resource_url"], "Материал прошлой сдачи")}{previous_attachments}</article><article class="rc-version" data-version="current"><h4>Новая сдача</h4><small>{format_timestamp(date)}</small><p class="rc-result">{new_text}</p>{material(url, "Открыть презентацию" if item["kind"] == "stage" else "Смотреть видеозащиту")}{current_attachments}</article></div>'
     else:
         html += f'<p class="rc-result" data-version="current">{escape(result or "Описание не указано.")}</p>{material(url, "Открыть презентацию" if item["kind"] == "stage" else "Смотреть видеозащиту")}{current_attachments}<p class="rc-hint">Предыдущих сдач в истории нет.</p>'
     html += '</div>'

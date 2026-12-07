@@ -138,3 +138,11 @@ html body.mf-v2 .review-center .rc-version[data-version="current"] { border-top:
 html body.mf-v2 .review-center .rc-version .rc-result { font-size:14px; }
 .review-center .rc-file-notes li { padding-block:8px; overflow-wrap:anywhere; }
 .review-center .rc-work[aria-current="true"] { box-shadow:inset 3px 0 currentColor; }
+
+.rc-comparison del,
+.rc-comparison ins {
+    color: inherit;
+    border-radius: 2px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.rc-comparison ins { text-decoration: underline; text-underline-offset: .18em; }

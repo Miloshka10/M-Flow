@@ -138,7 +138,8 @@ def render_home_focus(focus):
         note = ('Прими приглашение учителя, чтобы отправить результат.' if action == 'Принять приглашение'
                 else 'Попроси владельца проекта принять приглашение учителя.')
     elif key == 'revise':
-        title, action = 'Нужна доработка', 'Открыть замечание' if focus['comment'] else 'Доработать результат'
+        title, action = 'Нужна доработка', 'Исправить работу'
+        url = f'/next/project/{project["id"]}?stage={current["number"]}'
     elif key == 'ready':
         title, action = 'Черновик готов', 'Отправить учителю'
     elif key == 'await-review':

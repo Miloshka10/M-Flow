@@ -246,7 +246,7 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
                     <p class="attachment-error error" id="attachment-error-{number}" role="alert" hidden></p>
                     {reselect}{project_criteria.student_fields(criteria, submitted, upload_names)}
                     <div class="stage-actions"><button name="action" value="save" data-ui-icon="save">Сохранить черновик</button>
-                    <button name="action" value="submit" formenctype="multipart/form-data" {"disabled" if not has_teacher else ""}>Отправить учителю</button></div></form>'''
+                    <button name="action" value="submit" formenctype="multipart/form-data" {"disabled" if not has_teacher else ""}>{"Отправить исправления" if stage_needs_revision(stage) else "Отправить учителю"}</button></div></form>'''
                 if compact and not inline_editor:
                     html += '</div></details>'
             elif user["role"] == "teacher" and stage["state"] == "review":
