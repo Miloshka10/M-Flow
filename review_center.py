@@ -183,6 +183,8 @@ def render_analysis(item, context, params, token):
             <input type="hidden" name="analysis_version" value="{context['analysis_history_id']}">
             <button class="secondary" name="action" value="analyze">{"Обновить ИИ-разбор" if report else "Запустить ИИ-разбор"}</button>
             </form>'''
+    if model == 'openai/gpt-oss-120b':
+        form = '<p>При запуске Groq получит текст задания, замечания и фрагменты работы.</p>' + form
     feedback = f'<p role="alert">{escape(error)}</p>' if error else ''
     output = render_report(item['project_id'], report) if report else ''
     return f'''<section class="rc-section rc-analysis" id="submission-analysis" aria-labelledby="analysis-title">

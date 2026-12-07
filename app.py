@@ -3919,7 +3919,7 @@ def teacher_review_center():
             return render_error_page('Некорректная ссылка', str(exc), 400)
     error, status, submitted = '', 200, None
     analyze_request = request.method == 'POST' and request.form.get('action') == 'analyze'
-    model = submission_analysis.configured_model()
+    model = submission_analysis.review_model()
     analysis_inputs = None
     with closing(get_db()) as conn:
         try:

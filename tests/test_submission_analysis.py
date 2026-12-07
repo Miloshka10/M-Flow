@@ -41,6 +41,25 @@ class SubmissionAnalysisTests(TestCase):
         self.assertIn('для скачивания', report['files'][1]['coverage'])
         self.assertIn('откройте оригиналы', report['recommendation'])
 
+    def test_cloud_review_uses_teacher_request_and_checks_citations(self):
+        reply = dict(summary='Есть результат', suggestions=[], checks=[
+            dict(criterion='Замер', source='description', quote='22 °C', status='found')])
+        response = MagicMock(status=200)
+        response.__enter__.return_value = response
+        response.read.return_value = json.dumps({'choices': [{'message': {'content': json.dumps(reply)}}]}).encode()
+        with patch.dict('os.environ', {'M_FLOW_REVIEW_PROVIDER': 'groq', 'M_FLOW_GROQ_API_KEY': 'test'}, clear=True), patch.object(submission_analysis, 'HTTPSConnection') as transport:
+            transport.return_value.getresponse.return_value = response
+            self.assertFalse(submission_analysis.configured_model())
+            report = submission_analysis.analyze(submission_analysis.review_model(),
+                {'result': '22 °C', 'teacher_comment': ''}, [], 'Тема', 'Проверить замер', None)
+            self.assertEqual(report['checks'][0]['status'], 'found')
+            self.assertEqual(json.loads(transport.return_value.request.call_args.args[2])['model'], 'openai/gpt-oss-120b')
+            response.status = 429
+            with self.assertRaises(submission_analysis.AnalysisUnavailable):
+                submission_analysis.analyze(submission_analysis.review_model(),
+                    {'result': '', 'teacher_comment': ''}, [], 'Тема', '', None)
+            self.assertEqual(transport.return_value.close.call_count, 2)
+
     def test_unreadable_office_content_and_large_text_are_reported(self):
         samples = [
             ('report.docx', document('<!DOCTYPE w [<!ENTITY x SYSTEM "file:///private">]><w>&x;</w>')),
