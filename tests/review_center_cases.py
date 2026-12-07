@@ -64,12 +64,15 @@ class ReviewCenterCases:
             self.assertEqual(snapshot['result'], 'Отчёт приложен')
             self.assertEqual(files[0][1:], ('measure.txt', b'reading: 22'))
         refreshed = self.client.get(path).text
+        self.assertIn('data-use-suggestion', refreshed)
         self.assertIn('reading: 22', refreshed)
         self.assertIn('&lt;script&gt;Summary', refreshed)
         self.assertNotIn('<script>Summary', refreshed)
         self.assertEqual(self.history_rows(2)[-1]['event'], 'submit')
         self.assertEqual(self.center_decide('stage-2-1', action='return', comment='Проверьте единицы').status_code, 302)
-        self.assertIn('Мой ИИ-разбор этой сдачи', self.client.get('/project/2/history').text)
+        history = self.client.get('/project/2/history').text
+        self.assertIn('Мой ИИ-разбор этой сдачи', history)
+        self.assertNotIn('data-use-suggestion', history)
         self.assertEqual(self.history_stage(project=2, revision=2, result='Новая версия').status_code, 302)
         self.sign_in(1)
         self.assertNotIn('reading: 22', self.client.get(path).text)

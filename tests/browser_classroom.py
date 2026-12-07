@@ -234,6 +234,29 @@ def exercise(browser, base):
             source.get_by_role('link', name='report.pdf', exact=True).click()
         assert event.value.path().read_bytes() == files[1]['buffer']
         review_path = teacher.url
+    if not real_analysis:
+        # Exercise the actual review form on CI without a model service.
+        import app
+        from submission_analysis import save_report
+        with closing(app.get_db()) as conn:
+            submission = conn.execute("""SELECT MAX(id) FROM work_history WHERE project_id=?
+                AND kind='stage' AND number=1 AND event='submit'""", (int(project_path.split('/')[-1]),)).fetchone()[0]
+            reviewer = conn.execute("SELECT id FROM users WHERE username='teacher-smoke'").fetchone()[0]
+            save_report(conn, submission, reviewer, 'browser-test', dict(summary='Сводка', checks=[], files=[],
+                        recommendation='Сверить файл', suggestions=['Укажи единицы измерения.']))
+            conn.commit()
+        teacher.reload()
+        comment = teacher.get_by_label('Комментарий ученикам')
+        use = teacher.get_by_role('button', name='В комментарий', exact=True)
+        comment.fill('А' * 2000)
+        use.click()
+        expect(comment).to_have_value('А' * 2000)
+        expect(teacher.get_by_text('Для рекомендации не хватает места.', exact=False)).to_be_visible()
+        comment.fill('Хорошая таблица.')
+        use.click()
+        use.click()
+        expect(comment).to_have_value('Хорошая таблица.\nУкажи единицы измерения.')
+        comment.fill('Хорошая таблица. Сохрани обозначения на защите.')
     teacher.get_by_label('Решение по критерию').select_option('confirmed')
     teacher.get_by_role('button', name='Принять этап').click()
     expect(teacher.get_by_text('Этап принят. Следующий этап открыт.')).to_be_visible()

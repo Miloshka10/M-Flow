@@ -166,7 +166,7 @@ def render_inbox(result, params, selected, explicit, reset):
     return html + '</aside>'
 
 
-def render_analysis(item, context, params, token):
+def render_analysis(item, context, params, token, *, editable_comment):
     model = context.get('analysis_model')
     report = context.get('analysis_report')
     error = context.get('analysis_error')
@@ -183,7 +183,7 @@ def render_analysis(item, context, params, token):
     if model == 'openai/gpt-oss-120b':
         form = '<p>При запуске Groq получит текст задания, замечания и фрагменты работы.</p>' + form
     feedback = f'<p role="alert">{escape(error)}</p>' if error else ''
-    output = render_report(item['project_id'], report) if report else ''
+    output = render_report(item['project_id'], report, editable_comment=editable_comment) if report else ''
     return f'''<section class="rc-section rc-analysis" id="submission-analysis" aria-labelledby="analysis-title">
         <h3 id="analysis-title">ИИ-разбор сдачи</h3>
         <p class="rc-hint">ИИ анализирует материалы. Решение принимает учитель.</p>
@@ -258,8 +258,8 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
     html += f'<div class="rc-detail-links"><a class="action-link" href="/project/{pid}/history?work={work}">{icon("history")} Вся история этой работы</a></div>'
     criteria = ''.join(f'<li>{escape(label)} <span>до {maximum}</span></li>' for _, label, maximum in CRITERIA)
     html += f'<details class="rc-history"><summary>Критерии итоговой оценки</summary><p class="rc-hint">Личные оценки выставляются отдельно. Максимум — {MAX_SCORE} баллов.</p><ul class="rc-criteria">{criteria}</ul><a class="action-link" href="/project/{pid}/assessment">Перейти к личным оценкам {icon("arrow")}</a></details>'
-    html += render_analysis(item, context, params, token)
     editable = record['state'] in ('review', 'submitted')
+    html += render_analysis(item, context, params, token, editable_comment=editable)
     same_version = submitted is None or submitted.get('revision') == str(record['revision'])
     if error:
         html += f'<p class="error" role="alert">{escape(error)}</p>'
