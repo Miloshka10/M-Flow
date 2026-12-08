@@ -78,6 +78,18 @@ class SubmissionAnalysisTests(TestCase):
         self.assertEqual(missing['status'], 'missing')
         self.assertIsNone(missing['page'])
 
+    def test_explicit_criteria_keep_teacher_order_and_ambiguous_checks_require_review(self):
+        titles = ('Масса', 'Длина', 'Погрешность', 'Температура')
+        def check(title):
+            return dict(criterion=title, status='found', source='description', quote='22')
+        payload = dict(summary='Сводка', suggestions=[], checks=[
+            check('длина'), check('масса'), check('масса'), check('посторонний критерий')])
+        report = submission_analysis.normalize_report(payload,
+            [dict(id='description', label='Описание', text='22')], stage_criteria=titles)
+        self.assertEqual([row['criterion'] for row in report['checks']], list(titles))
+        self.assertEqual([row['status'] for row in report['checks']], ['missing', 'found', 'missing', 'missing'])
+        self.assertEqual([row['quote'] for row in report['checks']], ['', '22', '', ''])
+
     def test_cloud_review_uses_teacher_request_and_checks_citations(self):
         reply = dict(summary='Есть результат', suggestions=[], checks=[
             dict(criterion='Замер', source='description', quote='22 °C', status='found')])

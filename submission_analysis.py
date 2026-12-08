@@ -11,7 +11,7 @@ from database import execute_schema
 from deadlines import format_timestamp
 
 MODEL_LOCK = BoundedSemaphore(1)
-STATUS = {'found': 'Подтверждено', 'partial': 'Частично подтверждено', 'missing': 'Требует проверки'}
+STATUS = {'found': 'ИИ нашёл цитату', 'partial': 'ИИ нашёл часть доказательства', 'missing': 'Требует проверки'}
 SCHEMA = {
     'type': 'object',
     'additionalProperties': False,
@@ -32,6 +32,8 @@ SYSTEM_PROMPT = '''Помоги учителю разобрать сдачу. О
 Сначала проверь конкретные требования задания и прошлое замечание. При отсутствии требований опирайся на цель этапа. Не выставляй баллы.
 В summary кратко напиши, что есть в доступном тексте, и где данных недостаточно.
 В checks укажи до пяти конкретных требований. Разбей составные требования на отдельные проверки.
+Доказательство должно относиться к запрошенной величине. Простое совпадение числа или единицы измерения недостаточно.
+Если задан конкретный итоговый файл, используй только его для этого требования. Исключённый черновик не проверяй.
 Учти каждое требование к указанным в задании файлам. Если запрошены число и единица измерения, проверяй их отдельно.
 Для статуса found или partial приведи source (точное значение id источника)
 и quote (точная непрерывная цитата из текста этого источника). Цитата должна подтверждать требование, а не просто упоминать тему.
@@ -144,7 +146,7 @@ def clip(value, length):
     return value.strip()[:length] if isinstance(value, str) else ''
 
 
-def normalize_report(payload, sources):
+def normalize_report(payload, sources, *, stage_criteria=()):
     if not isinstance(payload, dict) or any(not isinstance(payload.get(key), list) for key in ('checks', 'suggestions')):
         raise AnalysisUnavailable('Модель вернула неполный разбор. Повторите запрос.')
     source_map = {row['id']: row for row in sources}
@@ -168,6 +170,16 @@ def normalize_report(payload, sources):
     suggestions = [item for value in payload['suggestions'][:3] if (item := clip(value, 360))]
     if not summary or not checks:
         raise AnalysisUnavailable('Модель вернула неполный разбор. Повторите запрос.')
+    if stage_criteria:
+        aligned = []
+        for title in stage_criteria:
+            matches = [check for check in checks if check['criterion'].casefold() == title.casefold()]
+            if len(matches) == 1:
+                aligned.append(dict(matches[0], criterion=title))
+            else:
+                aligned.append(dict(criterion=title, status='missing', quote='', location='',
+                                    page=None, label='', attachment=None))
+        checks = aligned
     return dict(summary=summary, checks=checks, suggestions=suggestions)
 
 
@@ -213,7 +225,7 @@ def analyze(model, submission, attachment_inputs, stage, instructions, terms, *,
         if stage_criteria:
             data['stage_criteria'] = list(stage_criteria)
             prompt += ('\nЕсли передан stage_criteria, проверь каждый из заданных критериев отдельно. '
-                       'Перенеси его название в criterion дословно, даже если подтверждение частичное.')
+                       'Верни ровно одну проверку на критерий с его дословным названием. Не добавляй и не дроби критерии.')
         messages = [dict(role='system', content=prompt),
                     dict(role='user', content=json.dumps(data, ensure_ascii=False))]
         if cloud:
@@ -231,7 +243,7 @@ def analyze(model, submission, attachment_inputs, stage, instructions, terms, *,
                     raise AnalysisUnavailable('Локальная модель не смогла выполнить разбор.')
                 reply = json.loads(response.read(64 * 1024 + 1))
             content = reply['message']['content']
-        report = normalize_report(json.loads(content), sources)
+        report = normalize_report(json.loads(content), sources, stage_criteria=stage_criteria)
     except (OSError, HTTPException) as error:
         raise AnalysisUnavailable('Модель недоступна или не успела ответить.') from error
     except (ValueError, TypeError, KeyError, IndexError) as error:
