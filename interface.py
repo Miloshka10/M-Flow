@@ -159,9 +159,9 @@ def shell_header(user, path, bell, query=None):
             <nav aria-label="Мобильные разделы">{links()}</nav><nav class="ui-drawer-tools" aria-label="Действия и аккаунт">{new_project}{secondary}</nav></div>
             <button class="ui-mobile-backdrop" type="button" data-close-navigation aria-label="Закрыть навигацию"></button>
         </details>{logo}</div>
+        <div class="ui-sidebar-brand">{logo}</div>
         <div class="header-actions"><a class="ui-profile-link" href="/profile" aria-label="Мой профиль"{profile_current}>{avatar}
             <span class="ui-account-name"><strong>{name}</strong><small>{role}</small></span></a>{bell}{theme_button()}</div>
         <nav class="ui-primary-nav" aria-label="Основные разделы">{links()}</nav>
         <nav class="ui-sidebar-bottom" aria-label="Аккаунт">{new_project}{secondary}</nav>
-        <div class="ui-sidebar-brand">{logo}</div>
     </header>'''

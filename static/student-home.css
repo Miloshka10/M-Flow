@@ -297,3 +297,18 @@ html body.mf-v2 .student-finish-links .btn { margin: 0; }
 @media (forced-colors: active) {
   html body.mf-v2 .student-path-step[aria-current] { outline: 1px solid CanvasText; }
 }
+
+html body.mf-v2 .student-home-focus .student-home-current {
+  background:var(--mf-card);
+  border-radius:12px 12px 0 0;
+}
+html body.mf-v2 .student-home-focus .student-home-path { padding-block:16px; }
+html body.mf-v2 .student-home-focus #focus-name { font-size:clamp(23px,2.1vw,32px); line-height:1.16; }
+html body.mf-v2 .student-home-focus .student-home-feedback p { font-size:15px; line-height:1.55; }
+html body.mf-v2 .student-home-path .student-path-dial { display:none; }
+html body.mf-v2 .student-home-path .student-path-step[aria-current] {
+  background:var(--mf-panel); box-shadow:none; border-radius:8px;
+}
+html body.mf-v2 .student-home-path .student-path-step[aria-current] .student-path-marker {
+  background:var(--mf-action); color:var(--ui-on-action);
+}

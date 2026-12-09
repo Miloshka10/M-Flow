@@ -697,3 +697,82 @@ html body.mf-v2[data-design-suite] .group-list .group-link .ui-icon {margin:0;}
 html body.mf-v2[data-design-suite] nav.group-sections {display:flex; flex-wrap:wrap; gap:4px; padding:4px; width:fit-content; max-width:100%; background:var(--mf-panel); border-radius:9px;}
 html body.mf-v2[data-design-suite] nav.group-sections a {display:inline-flex; align-items:center; min-height:40px; padding:6px 12px; border-radius:6px; color:var(--mf-muted);}
 html body.mf-v2[data-design-suite] nav.group-sections a[aria-current=page] {background:var(--mf-card); color:var(--mf-text); box-shadow:inset 0 -2px var(--mf-accent);}
+
+/* Cabinet shell and shared reading rhythm. */
+html body.mf-v2.ui-authenticated[data-design-suite] {
+  --ui-content-pad:clamp(20px, 2.45vw, 42px);
+  --desk-active:var(--mf-action);
+  --desk-on-active:var(--ui-on-action);
+  font-size:15px;
+}
+html body.mf-v2.ui-authenticated[data-design-suite] > :is(.container,.app) > main {
+  border:0;
+  border-radius:0;
+  min-height:100svh;
+}
+html body.mf-v2.ui-authenticated[data-design-suite] main h1 {
+  letter-spacing:-.04em;
+  line-height:1.16;
+  font-weight:690;
+}
+html body.mf-v2.ui-authenticated .ui-account-name strong { white-space:nowrap; }
+html body.mf-v2.ui-authenticated .ui-account-name small { font-size:12px; }
+html body.mf-v2.ui-authenticated .ui-sidebar .ui-nav-link[aria-current],
+html body.mf-v2.ui-authenticated .ui-mobile-panel .ui-nav-link[aria-current] {
+  background:var(--desk-active);
+  color:var(--desk-on-active);
+  box-shadow:none;
+  border-radius:9px;
+}
+html body.mf-v2.ui-authenticated .ui-nav-link[aria-current] .ui-nav-icon { color:inherit; }
+html body.mf-v2.ui-authenticated .ui-sidebar .ui-nav-action {
+  background:var(--mf-surface);
+  border:1px solid var(--mf-line);
+  color:var(--mf-text);
+}
+html body.mf-v2.ui-authenticated .ui-sidebar .ui-nav-action:hover { background:var(--mf-panel); }
+html body.mf-v2.ui-authenticated main :is(input,textarea,select):focus-visible {
+  outline:2px solid var(--mf-text);
+  outline-offset:2px;
+}
+html body.mf-v2.ui-authenticated main :is(th,td) { font-variant-numeric:tabular-nums; }
+html body.mf-v2.ui-authenticated main tbody tr:focus-within { background:var(--mf-panel); }
+@media(min-width:801px) {
+  html body.mf-v2.ui-authenticated[data-design-suite] > :is(.container,.app) {
+    width:calc(100% - var(--ui-sidebar));
+    margin:0 0 0 var(--ui-sidebar);
+  }
+  html body.mf-v2.ui-authenticated[data-design-suite] > :is(.container,.app) > main {
+    border-inline-start:1px solid var(--mf-line);
+  }
+  html body.mf-v2.ui-authenticated .ui-sidebar-brand { padding:0 9px; }
+  html body.mf-v2.ui-authenticated .ui-sidebar .header-actions { padding-block:4px 12px; }
+}
+@media(max-width:800px) {
+  html body.mf-v2.ui-authenticated[data-design-suite] { --ui-content-pad:clamp(14px,4vw,25px); }
+  html body.mf-v2.ui-authenticated[data-design-suite] > :is(.container,.app) > main {
+    min-height:calc(100svh - 82px);
+    border-radius:12px;
+  }
+}
+
+html body.mf-v2[data-design-suite] .teacher-queue-item .v3-submission-side {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px;
+}
+html body.mf-v2[data-design-suite] .v3-submission-side .t-muted { flex-basis:100%; margin-bottom:0; }
+html body.mf-v2[data-design-suite] .teacher-queue-item .v3-submission-label {
+  display:inline-flex; align-items:center; color:var(--ui-review); font-size:13px;
+}
+html body.mf-v2[data-design-suite] .teacher-queue-item .v3-submission-main h4 { margin:5px 0; }
+html body.mf-v2[data-design-suite] .teacher-queue-item .v3-submission-main p { margin:4px 0; }
+html body.mf-v2[data-design-suite] .v3-submission-side a { min-height:40px; display:inline-flex; align-items:center; }
+html body.mf-v2[data-design-suite] .teacher-queue-item .work-previous-decision { font-weight:600; }
+@media(max-width:700px) {
+  html body.mf-v2[data-design-suite] .settings-page .settings-sections {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px;
+  }
+  html body.mf-v2[data-design-suite] .settings-page .settings-sections a {
+    padding:9px; gap:6px; min-height:48px; font-size:13px; line-height:1.35;
+  }
+  html body.mf-v2[data-design-suite] .teacher-queue-item .v3-submission-mark { display:none; }
+}
