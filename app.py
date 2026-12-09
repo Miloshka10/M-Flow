@@ -233,7 +233,7 @@ def render_page(html, title=None):
         '<link rel="stylesheet" href="/static/navigation.css?v=20261123-classroom">'
         f'<link rel="stylesheet" href="/static/icon-symbols.css?v={APPEARANCE_VERSION}">'
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
-        '<link rel="stylesheet" href="/static/interface.css?v=20261206-navigation">'
+        '<link rel="stylesheet" href="/static/interface.css?v=20261209-workspace">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">' if authenticated else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -1525,7 +1525,7 @@ def index():
     messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(message)}</div>'
                        for category, message in get_flashed_messages(with_categories=True))
     return render_page(PAGE_STYLE + '<link rel="stylesheet" href="/static/student-results.css?v=20261015">'
-                       + '<link rel="stylesheet" href="/static/student-home.css?v=20261204">'
+                       + '<link rel="stylesheet" href="/static/student-home.css?v=20261209">'
                        + student_dashboard(projects, csrf_token(), header, messages, results, focus,
                                            any(key.startswith("result_") for key in request.args), groups=groups,
                                            project_states=project_states, today=today, class_assignments=home_assignments))
@@ -4029,7 +4029,7 @@ def teacher_review_center():
     if error and not selected:
         body = f'<p class="error" role="alert">{escape(error)}</p><aside class="rc-comment"><h2>Ваш комментарий не сохранён</h2><p class="rc-result">{escape(request.form.get("teacher_comment", ""))}</p></aside>' + body
     messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(text)}</div>' for category, text in get_flashed_messages(with_categories=True))
-    return render_page(PAGE_STYLE + project_criteria.STYLE + '<link rel="stylesheet" href="/static/review-center.css?v=review-changes">'
+    return render_page(PAGE_STYLE + project_criteria.STYLE + '<link rel="stylesheet" href="/static/review-center.css?v=review-desk">'
                        + f'<div class="container workspace">{render_header(user)}<main class="review-center">{messages}{body}</main></div>',
                        title='Центр проверки · M-Flow'), status
 

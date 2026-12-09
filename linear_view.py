@@ -39,7 +39,7 @@ def document(title, body):
     return (f'<!doctype html><html lang="ru" data-theme="dark"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{escape(title)} — M-Flow</title>{appearance_assets()}'
-            f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}-studio">'
+            f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}-desk2">'
             '<script defer src="/static/form-guard.js"></script>'
             f'<script type="module" src="/static/linear-ui.js?v={SCRIPT_VERSION}"></script></head>'
             f'<body data-linear-view><a class="skip-link" href="#linear-main">Перейти к содержанию</a>{body}</body></html>')

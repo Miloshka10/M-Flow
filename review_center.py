@@ -214,13 +214,15 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
     pid = item['project_id']
     work = f'stage-{record["number"]}' if item['kind'] == 'stage' else 'defense'
     criteria_url = f'/project/{pid}/criteria?stage={record["number"]}#criterion-add' if item['kind'] == 'stage' else ''
-    html += f'''<div class="rc-detail-head"><span class="eyebrow">{"ИНФОРМАЦИОННЫЙ ОТЧЁТ" if item['kind'] == 'report' else "ПРОВЕРКА РЕЗУЛЬТАТА"}</span>
+    html += f'''<div class="rc-detail-head">{"<span class='eyebrow'>Отчёт о задаче</span>" if item['kind'] == 'report' else ""}
         <h2 id="detail-title">{escape(item['project_name'])}</h2><p>{escape(item['title'])}</p></div>
         <div class="rc-detail-links"><a class="action-link" href="/project/{pid}">{icon('folder')} Проект</a>
         <a class="action-link" href="{item['href']}">Открыть в проекте {icon('arrow')}</a>
         {f'<a class="action-link" href="{criteria_url}">Критерии этапа</a>' if criteria_url else ''}</div>'''
     if item['kind'] == 'report':
         return html + f'<p class="rc-hint">{escape(item["author"] or "Автор не указан")} · {format_timestamp(item["sent"])}</p><p class="rc-result">{escape(item["body"])}</p></section>'
+    if record['state'] in ('review', 'submitted'):
+        html += '<a class="rc-jump" href="#review-decision">К решению ↓</a>'
     meta = item.get('submission')
     date = meta['recorded_at'] if meta else item['sent']
     html += f'<p class="rc-hint">Автор: {escape(item["author"] or "не указан")} · {"Отправлено" if meta else "Обновлено"}: {format_timestamp(date)}{(" · " + wait_label(date)) if meta else ""}</p>'
@@ -232,11 +234,9 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
     decision = context.get('decision')
     comment = decision['comment'] if decision else record.get('teacher_comment')
     if comment:
-        html += f'<aside class="rc-comment"><h3>Замечание к предыдущей сдаче</h3><p class="rc-result">{escape(comment)}</p><p class="rc-hint">Новая версия ещё не проверена.{(" Решение: " + escape(decision["actor_name"]) + " · " + format_timestamp(decision["recorded_at"])) if decision else " Ранее сохранённое замечание; точная история неизвестна."}</p></aside>'
+        html += f'<aside class="rc-comment"><h3>Замечание к предыдущей сдаче</h3><p class="rc-result">{escape(comment)}</p><p class="rc-hint">{(escape(decision["actor_name"]) + " · " + format_timestamp(decision["recorded_at"])) if decision else " Ранее сохранённое замечание; точная история неизвестна."}</p></aside>'
     current_files, previous_files = context.get('current_files', ()), context.get('previous_files', ())
     current_attachments = render_attachments(pid, current_files, other_files=previous_files if previous else None)
-    if record['state'] in ('review', 'submitted'):
-        html += '<a class="rc-jump" href="#review-decision">Перейти к решению ↓</a>'
     html += '<div class="rc-section"><h3>' + ('Сравнение отправок' if previous else 'Текущая работа') + '</h3>'
     if previous:
         old_text, new_text = compare_descriptions(previous['result'], result)
