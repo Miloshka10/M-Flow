@@ -221,11 +221,12 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
             html += project_criteria.current_summary(pid, criteria)
         if number == current_number:
             values = submitted or stage
-            pid = stage.get('project_id', project_id)
-            prefix = f'<form method="post" action="/project/{pid}/stages" data-guard-draft data-draft-unsaved="{int(submitted is not None)}"><input type="hidden" name="csrf_token" value="{token}"><input type="hidden" name="number" value="{number}"><input type="hidden" name="revision" value="{stage["revision"]}">'
+            student_can_edit = user["role"] == "student" and stage["state"] in ("todo", "progress")
+            draft_attr = f' data-stage-draft="{user["id"]}:{pid}:{number}"' if student_can_edit else ''
+            prefix = f'<form method="post" action="/project/{pid}/stages" data-guard-draft{draft_attr} data-draft-unsaved="{int(submitted is not None)}"><input type="hidden" name="csrf_token" value="{token}"><input type="hidden" name="number" value="{number}"><input type="hidden" name="revision" value="{stage["revision"]}">'
             if return_to:
                 prefix += f'<input type="hidden" name="return_to" value="{escape(return_to, quote=True)}">'
-            if user["role"] == "student" and stage["state"] in ("todo", "progress"):
+            if student_can_edit:
                 instructions = ('Сохраните черновик или отправьте готовый результат учителю.' if not stage_needs_revision(stage)
                                 else 'Учитель получит исправленный результат после повторной отправки.')
                 if compact and not inline_editor:

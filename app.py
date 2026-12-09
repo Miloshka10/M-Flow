@@ -209,7 +209,9 @@ def render_page(html, title=None):
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
     dashboard_script = ('<script src="/static/dashboard.js?v=20261106-work" defer></script>'
                         if 'id="project-create"' in html and 'data-suite-dashboard' not in html else '')
-    guard_script = '<script src="/static/form-guard.js?v=20261029" defer></script>' if ' data-guard-draft ' in html else ''
+    guard_script = '<script src="/static/form-guard.js?v=20261209-drafts" defer></script>' if ' data-guard-draft ' in html else ''
+    if ' data-stage-draft=' in html:
+        guard_script += '<script src="/static/stage-upload.js?v=1" defer></script>'
     shell_scripts = ('<script src="/static/navigation.js?v=20261017-fixes" defer></script>'
                      '<script src="/static/interface.js?v=20261115-panel" defer></script>'
                      + guard_script
@@ -2122,7 +2124,7 @@ def project(project_id, stage_submitted=None, stage_error="", work_mode=False, u
         + f"""
         <link rel="stylesheet" href="/static/project-workspace.css?v=20261118-home-settings">
         {project_criteria.STYLE}
-        <link rel="stylesheet" href="/static/task-board.css?v=20261118-home-settings"><link rel="stylesheet" href="/static/project-work.css?v=20261115-cabinet"><script src="/static/project-work.js?v=20261125-uploads" defer></script><script src="/static/task-board.js?v=20261031" defer></script>
+        <link rel="stylesheet" href="/static/task-board.css?v=20261118-home-settings"><link rel="stylesheet" href="/static/project-work.css?v=20261115-cabinet"><script src="/static/project-work.js?v=20261209-drafts" defer></script><script src="/static/task-board.js?v=20261031" defer></script>
         <div class="container">
             {render_header(current_user, notification_data)}
             <main class="project-workspace" data-work-screens="project" data-project-views data-work-default="{int(work_mode)}">
