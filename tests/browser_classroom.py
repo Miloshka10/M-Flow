@@ -145,13 +145,35 @@ def exercise(browser, base):
     teacher.get_by_label('Что должен подтвердить результат').fill(criterion)
     teacher.get_by_role('button', name='Добавить критерий').click()
     expect(teacher.get_by_text(criterion, exact=True)).to_be_visible()
+    editor_path = '/next' + project_path
+    student.goto(base + editor_path)
+    result_field = student.locator('textarea[name="result"]')
+    evidence_note = student.locator('textarea[name^="evidence_note_"]')
+    result_field.fill('Черновик результатов')
+    evidence_note.fill('Пояснение из черновика')
+    expect(student.get_by_text('Текст сохранён в этой вкладке.', exact=False)).to_be_visible()
+    student.once('dialog', lambda dialog: dialog.accept())
     student.reload()
-    student.get_by_role('link', name='Подготовить результат').click()
+    expect(result_field).to_have_value('Черновик результатов')
+    expect(evidence_note).to_have_value('Пояснение из черновика')
+    expect(student.get_by_text('Текст восстановлен.', exact=False)).to_be_visible()
+    assert student.get_by_label('Файлы для сдачи').evaluate('input => input.files.length') == 0
+    student.get_by_role('button', name='Сохранить черновик').click()
+    expect(student.get_by_text('Результат этапа сохранён.', exact=True)).to_be_visible()
+    expect(result_field).to_have_value('Черновик результатов')
+    expect(evidence_note).to_have_value('Пояснение из черновика')
+    expect(student.get_by_text('Текст восстановлен.', exact=False)).to_have_count(0)
+    student.get_by_label('Файлы для сдачи').set_input_files(
+        {'name': 'empty.txt', 'mimeType': 'text/plain', 'buffer': b''})
+    student.get_by_role('button', name='Отправить учителю').click()
+    expect(student.locator('.attachment-error')).to_contain_text('Файл «empty.txt» пуст.')
+    assert urlsplit(student.url).path == editor_path
     student.get_by_label('Файлы для сдачи').set_input_files(
         [{'name': 'measurements.txt', 'mimeType': 'text/plain', 'buffer': b'Measurement v1'}, rich_test_uploads()[0]])
-    student.get_by_label('Пояснение', exact=True).fill('Пока есть один замер.')
+    evidence_note.fill('Пока есть один замер.')
     student.get_by_label('Файл для критерия').select_option(label='measurements.txt')
     submit_stage(student, 'Первый результат замеров')
+    print('PASS: editor draft recovery, local file validation, and named attachments for criteria.')
 
     teacher.goto(assignment_url)
     teacher.get_by_role('link', name='Ждёт проверки: 1').click()

@@ -1,4 +1,62 @@
-/* Warn before leaving edited work. No storage, autosave or request interception. */
+/* Guard edits and keep student stage text recoverable in the current tab. */
+function stageTextDraft(form) {
+  if (!form.dataset.stageDraft) return null;
+
+  const key = 'mflow-stage-draft-v1:' + form.dataset.stageDraft;
+  const revision = form.elements.namedItem('revision').value;
+  const criteriaVersion = form.elements.namedItem('criteria_version')?.value || '';
+  const fields = [...form.querySelectorAll('textarea[name="result"], input[name="presentation_url"], textarea[name^="evidence_note_"]')];
+  const initial = fields.map(field => field.value);
+  const rejected = form.dataset.draftUnsaved === '1';
+  let message = '';
+
+  function rememberText() {
+    try {
+      if (!rejected && fields.every((field, index) => field.value === initial[index])) {
+        window.sessionStorage.removeItem(key);
+        message = '';
+        return;
+      }
+      const values = Object.fromEntries(fields.map(field => [field.name, field.value]));
+      window.sessionStorage.setItem(key, JSON.stringify({revision, criteriaVersion, values}));
+      message = 'Текст сохранён в этой вкладке.';
+    } catch {
+      message = '';
+    }
+  }
+
+  if (rejected) {
+    rememberText();
+  } else {
+    try {
+      const draft = JSON.parse(window.sessionStorage.getItem(key));
+      if (draft && draft.revision !== revision) {
+        window.sessionStorage.removeItem(key);
+      } else if (draft?.values) {
+        for (const field of fields) {
+          if (field.name.startsWith('evidence_note_') && draft.criteriaVersion !== criteriaVersion) continue;
+          const value = draft.values[field.name];
+          if (typeof value === 'string' && value.length <= field.maxLength) field.value = value;
+        }
+        if (fields.some((field, index) => field.value !== initial[index])) {
+          const editor = form.closest('details.pw-editor');
+          if (editor) editor.open = true;
+          message = 'Текст восстановлен. Если были вложения, выберите их заново.';
+        }
+      }
+    } catch {
+      // The form still works if browser storage is disabled or unreadable.
+    }
+  }
+
+  return {
+    update(event) {
+      if (fields.includes(event.target)) rememberText();
+    },
+    get message() { return message; },
+  };
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   'use strict';
   const forms = [...document.querySelectorAll('[data-guard-draft]')];
@@ -9,11 +67,17 @@ document.addEventListener('DOMContentLoaded', () => {
     .map(field => [field.name, field.type === 'checkbox' || field.type === 'radio' ? field.checked : field.value]));
   const records = forms.map(form => {
     const baseline = snapshot(form);
+    const draft = stageTextDraft(form);
     const note = document.createElement('p');
-    note.className = 'form-unsaved-note'; note.textContent = 'Есть несохранённые изменения.';
+    note.className = 'form-unsaved-note';
     note.setAttribute('role', 'status'); note.hidden = true; form.prepend(note);
     const dirty = () => form.dataset.draftUnsaved === '1' || snapshot(form) !== baseline;
-    const update = () => { note.hidden = !dirty(); };
+    const update = event => {
+      if (event) draft?.update(event);
+      note.hidden = !dirty();
+      const message = draft?.message || 'Есть несохранённые изменения.';
+      if (note.textContent !== message) note.textContent = message;
+    };
     form.addEventListener('input', update); form.addEventListener('change', update); update();
     return {form, dirty, update};
   });

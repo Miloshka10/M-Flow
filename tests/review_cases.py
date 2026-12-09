@@ -151,4 +151,4 @@ class QualityReviewCases:
             self.sign_in(user)
             page = self.client.get(f'/project/1/{path}').text
             self.assertIn('data-guard-draft', page)
-            self.assertIn('/static/form-guard.js?v=20261029', page)
+            self.assertIn('/static/form-guard.js?v=20261209-drafts', page)
