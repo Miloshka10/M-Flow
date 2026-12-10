@@ -1,5 +1,6 @@
 """Presentation only: no database, roles or request mutations."""
 from html import escape
+from urllib.parse import urlencode
 from group_assignments import student_assignment_cards
 from datetime import timedelta
 from deadlines import business_today, deadline_text
@@ -8,7 +9,16 @@ from design_suite import stage_track
 from grading import MAX_SCORE, load_scores, summarize
 from project_stages import stage_needs_revision
 from project_work import SHORT_NAMES
-from navigation import stage_result_target
+from navigation import page_links, paginate_projects, stage_result_target
+
+
+PROJECT_STATES = {
+    'all': 'Все статусы',
+    'work': 'В работе',
+    'review': 'На проверке',
+    'revision': 'Нужна доработка',
+    'accepted': 'Защита принята',
+}
 
 
 def home_project_url(project_id):
@@ -179,18 +189,34 @@ def render_home_focus(focus):
 
 
 def student_dashboard(projects, token, header, messages, results='', focus=None, results_open=False,
-                      groups=(), project_states=None, today=None, class_assignments=()):
+                      groups=(), project_states=None, today=None, class_assignments=(),
+                      project_query='', project_status='all', project_page_number='1', home_project=None):
     project_states = project_states or {}
     selected_id = focus['project']['id'] if focus else None
+    project_view = bool(project_query or project_status != 'all' or project_page_number != '1')
+    query = project_query.casefold()
+    matching = [p for p in projects if query in p['name'].casefold()
+                and (project_status == 'all' or project_states.get(p['id'], {}).get('tone') == project_status)]
+    visible, page, pages = paginate_projects(matching, project_page_number)
+    home_params = {'project': home_project} if home_project else {}
+    project_params = dict(home_params)
+    if project_query:
+        project_params['project_q'] = project_query
+    if project_status != 'all':
+        project_params['project_state'] = project_status
+    reset_url = ('/?' + urlencode(home_params) if home_params else '/') + '#my-projects'
     cards = []
-    for p in projects:
+    for p in visible:
         percent = round(p['done'] / p['total'] * 100) if p['total'] else 0
         state = project_states.get(p['id'], dict(label='В работе', tone='work', stages_done=0))
         selected = ' aria-current="true"' if p['id'] == selected_id else ''
         details = f'{p["done"]} из {p["total"]} задач выполнено · {percent}%' if p['total'] else 'Задачи ещё не добавлены'
         overdue = f' <span class="tile-alert">· Просрочено: {p["overdue"]}</span>' if p['overdue'] else ''
-        cards.append(f'''<article class="ds-project-card" data-project-name="{escape(p['name'], quote=True)}" data-project-tone="{state['tone']}">
-            <a class="project-row project-tile" href="{home_project_url(p['id'])}" data-project-url="/project/{p['id']}"{selected}>
+        focus_url = home_project_url(p['id'])
+        project_url = f'/project/{p["id"]}'
+        cards.append(f'''<article class="ds-project-card">
+            <a class="project-row project-tile" href="{project_url if project_view else focus_url}" data-project-url="{project_url}"{selected}
+                data-project-home-url="{focus_url}">
                 <div class="ds-project-identity"><span class="tile-folder">{icon('folder')}</span>
                     <div><h3>{escape(p['name'])}</h3><span class="ds-project-meta">{details}{overdue}</span></div>
                 </div>
@@ -205,15 +231,13 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
     agenda = ''
     if focus:
         hero = render_home_focus(focus)
-        other_projects = []
-        for tone in ('revision', 'review'):
-            for p in projects:
-                state = project_states.get(p['id'], {})
-                if p['id'] != selected_id and state.get('tone') == tone:
-                    other_projects.append(f'''<li><a href="{home_project_url(p['id'])}"><strong>{escape(p['name'])}</strong>
-                        <span class="ui-state {tone}">{escape(state['label'])}</span></a></li>''')
-        reviews = (f'<ul class="upcoming-list student-home-reviews">{"".join(other_projects)}</ul>'
-                   if other_projects else '')
+        review_projects = [(p, project_states[p['id']]) for tone in ('revision', 'review') for p in projects
+                           if p['id'] != selected_id and project_states.get(p['id'], {}).get('tone') == tone]
+        review_items = ''.join(f'''<li><a href="{home_project_url(p['id'])}"><strong>{escape(p['name'])}</strong>
+            <span class="ui-state {state['tone']}">{escape(state['label'])}</span></a></li>''' for p, state in review_projects[:6])
+        reviews = f'<ul class="upcoming-list student-home-reviews">{review_items}</ul>' if review_items else ''
+        if len(review_projects) > 6:
+            reviews += f'<a class="action-link" href="{escape(reset_url, quote=True)}">Все проекты {icon("arrow")}</a>'
         agenda = f'''<section class="ui-agenda student-home-agenda ds-home-only" aria-labelledby="attention-title">
             <h2 id="attention-title">Состояние и сроки</h2>{reviews}
             {render_week(projects, today or business_today())}</section>'''
@@ -224,17 +248,34 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
             <a class="action-link" href="/groups#group-code">Ввести код группы</a></div></div></section>'''
     else:
         hero = ''
-    projects_html = f'''<section class="workspace-projects" id="my-projects" aria-label="Мои проекты"><div class="ds-project-head"><h2>Мои проекты</h2>{create}</div>
+    state_options = ''.join(f'<option value="{value}"{" selected" if project_status == value else ""}>{label}</option>'
+                            for value, label in PROJECT_STATES.items())
+    reset = (f'<a class="action-link" href="{escape(reset_url, quote=True)}">Сбросить</a>'
+             if project_query or project_status != 'all' else '')
+    active_project = f'<input type="hidden" name="project" value="{home_project}">' if home_project else ''
+    tools = f'''<form class="project-list-tools" method="get" action="/#my-projects" aria-label="Поиск и фильтры проектов">
+        {active_project}
+        <label>Поиск проектов<input type="search" name="project_q" maxlength="100" placeholder="Название проекта"
+            value="{escape(project_query, quote=True)}"></label>
+        <label>Статус<select name="project_state">{state_options}</select></label>
+        <div class="project-list-actions"><button type="submit">{icon('search')} Найти</button>{reset}</div>
+        </form>''' if projects else ''
+    if cards:
+        project_rows = f'''<div class="ds-project-columns" aria-hidden="true"><span>Проект</span><span>Состояние</span><span>Этапы</span></div>
+            <div class="projects-list project-grid">{''.join(cards)}</div>'''
+    else:
+        project_rows = '<p class="project-list-empty">Проекты не найдены.</p>' if projects else '<p class="project-list-empty">У тебя пока нет проектов.</p>'
+    pagination = page_links('/', page, page < pages, project_params, '#my-projects',
+                            page_key='project_page', page_total=pages)
+    count_text = f'Найдено {len(matching)} из {len(projects)}' if project_query or project_status != 'all' else f'Всего {len(projects)}'
+    count = f'<p class="project-list-count">{count_text}</p>' if projects else ''
+    projects_html = f'''<section class="workspace-projects" id="my-projects" aria-label="Мои проекты">
+        <div class="ds-project-head"><h2>Мои проекты</h2>{create}</div>
+        {tools}{count}{project_rows}{pagination}
         <nav class="project-people-links" aria-label="Участники и приглашения">
-        <a class="action-link" href="/teams#people">Найти участников</a>
-        <a class="action-link" href="/teams#team-invitations">Приглашения в команды</a></nav>
-        <div class="ds-project-tools" hidden><label>Поиск проектов<input type="search" data-project-search></label>
-        <label>Статус<select data-project-filter><option value="all">Все</option><option value="work">В работе</option>
-        <option value="review">На проверке</option><option value="revision">Нужна доработка</option><option value="accepted">Защита принята</option></select></label></div>
-        <div class="ds-project-columns" aria-hidden="true"><span>Проект</span><span>Состояние</span><span>Этапы</span></div>
-        <div class="projects-list project-grid">{''.join(cards)}</div><div data-project-empty hidden><p role="status">Проекты не найдены.</p>
-        <button type="button" class="secondary" data-clear-projects>Сбросить поиск и фильтр</button></div>
-        </section>'''
+        <a class="action-link" href="/teams#people">{icon('team')} Найти участников</a>
+        <a class="action-link" href="/teams#team-invitations">{icon('bell')} Приглашения в команды</a>
+        </nav></section>'''
     group_cards = ''.join(f'<a class="ui-group-teaser" href="/groups/{g["id"]}"><h3>{escape(g["name"])}</h3><p>{escape(g["teacher_name"])}</p></a>' for g in list(groups)[:3])
     groups_html = (f'<details class="ds-home-groups ds-home-only"><summary>Учебные группы</summary>{group_cards}</details>'
                    if group_cards else '')
@@ -243,6 +284,7 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
         <a class="action-link" href="/groups/assignments">Все задания {icon('arrow')}</a></div>
         {student_assignment_cards(class_assignments)}</section>''' if class_assignments else '')
     secondary = f'<details class="home-details" {"open" if results_open else ""}><summary data-ui-icon="results">Мои результаты</summary>{results}</details>'
-    return f'''<div class="container workspace student-workspace">{header}<main id="main-content" class="simple-home" data-suite-dashboard data-suite-view="{'results' if results_open else 'home'}">
-        <h1 id="dashboard-title" tabindex="-1" data-home-title="Главная">{'Мои результаты' if results_open else 'Главная'}</h1>{messages}
+    view, title = ('results', 'Мои результаты') if results_open else ('projects', 'Мои проекты') if project_view else ('home', 'Главная')
+    return f'''<div class="container workspace student-workspace">{header}<main id="main-content" class="simple-home" data-suite-dashboard data-suite-view="{view}">
+        <h1 id="dashboard-title" tabindex="-1" data-home-title="Главная">{title}</h1>{messages}
         {hero}{class_work}{agenda}{projects_html}{groups_html}{secondary}</main></div>'''

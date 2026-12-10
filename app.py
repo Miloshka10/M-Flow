@@ -49,20 +49,20 @@ from learning_groups import (initialize_groups, create_group, preview_code as pr
                              join_group, change_group, own_groups, group_for, roster,
                              render_groups, render_group, GROUPS_PAGE_SIZE)
 from teacher_queue import WORK_KINDS, WORK_SORTS, project_matches, queue_page, render_queue
-from dashboard_view import student_dashboard
+from dashboard_view import PROJECT_STATES, home_project_url, student_dashboard
 from design_suite import cabinet_shortcuts
 import group_assignments as assignments
 import review_center
-from teacher_overview import load_teacher_projects
+from teacher_overview import load_attention, load_teacher_projects
 from graphics import illustration
 from project_workspace import render_workspace, task_deadline
 from project_work import render_project_work
-from navigation import bounded_page, page_links, project_navigation, project_list_url
+from navigation import bounded_page, page_links, paginate_projects, project_navigation, project_list_url
 from ui_components import notice
 from interface import APPEARANCE_VERSION, access_footer, access_header, appearance_assets, document_title, icon, shell_header
 from student_results import parameters as result_parameters, load_results, render_results, load_focus, load_project_states
 from grading import CRITERIA, MAX_SCORE, RUBRIC_VERSION, parse_scores, summarize, load_scores, assessment_version
-from project_stages import (initialize_stages, get_stages, stages_from_rows, stage_summary, stage_label,
+from project_stages import (initialize_stages, get_stages, stage_summary, stage_label,
                             change_stage, render_stages, STAGE_DESCRIPTIONS, STATE_LABELS)
 from teamwork import (initialize_teamwork, profile_for, save_profile, directory, invite_student,
                       respond_to_invitation, change_team, render_profile as render_skill_profile,
@@ -215,7 +215,7 @@ def render_page(html, title=None):
     shell_scripts = ('<script src="/static/navigation.js?v=20261017-fixes" defer></script>'
                      '<script src="/static/interface.js?v=20261115-panel" defer></script>'
                      + guard_script
-                     + '<script src="/static/design-suite.js?v=20261204-navigation" defer></script>') if authenticated else guard_script
+                     + '<script src="/static/design-suite.js?v=20261210-projects" defer></script>') if authenticated else guard_script
     workspace_styles = (f'<link rel="stylesheet" href="/static/notifications.css?v={APPEARANCE_VERSION}">'
                         '<link rel="stylesheet" href="/static/deadlines.css?v=20261118-home-settings">'
                         if authenticated else '')
@@ -616,7 +616,7 @@ def is_project_owner(project_id):
 # PROJECTS
 # =========================================================
 
-def get_projects(with_counts=False, *, connection=None, today=None):
+def get_projects(with_counts=False, *, connection=None, today=None, limit=None):
 
     user = get_current_user()
 
@@ -632,6 +632,9 @@ def get_projects(with_counts=False, *, connection=None, today=None):
             COALESCE(SUM(CASE WHEN t.status='progress' THEN 1 ELSE 0 END), 0) AS active,
             0 AS overdue"""
         join = "LEFT JOIN tasks t ON t.project_id=projects.id"
+    limit_clause = "" if limit is None else "LIMIT ?"
+    if limit is not None:
+        params.append(limit)
     with (closing(get_db()) if connection is None else nullcontext(connection)) as conn:
         projects = conn.execute(f"""
             SELECT projects.id, projects.name {columns}
@@ -640,7 +643,7 @@ def get_projects(with_counts=False, *, connection=None, today=None):
                 SELECT 1 FROM project_members m
                 WHERE m.project_id=projects.id AND m.user_id=?
             )
-            GROUP BY projects.id ORDER BY projects.id DESC
+            GROUP BY projects.id ORDER BY projects.id DESC {limit_clause}
             """, params).fetchall()
 
         if with_counts and projects:
@@ -1497,13 +1500,18 @@ def index():
     user = get_current_user()
     if user['role'] == 'teacher':
         return teacher_cabinet()
+    project_query = request.args.get('project_q', '').strip()[:100]
+    project_status = request.args.get('project_state', 'all')
+    if project_status not in PROJECT_STATES:
+        project_status = 'all'
+    project_page_number = str(bounded_page(request.args.get('project_page', '1')))
     with closing(get_db()) as conn:
         today = business_today()
         projects = get_projects(with_counts=True, connection=conn, today=today)
         try:
             result_params = result_parameters(request.args, projects)
-            selected = result_parameters({'result_project': request.args.get('project', '')}, projects)['project']
-            selected = selected or result_params['project']
+            home_project = result_parameters({'result_project': request.args.get('project', '')}, projects)['project']
+            selected = home_project or result_params['project']
         except ValueError as error:
             return render_error_page('Некорректный фильтр', str(error), 400)
         except PermissionError as error:
@@ -1528,9 +1536,12 @@ def index():
                        for category, message in get_flashed_messages(with_categories=True))
     return render_page(PAGE_STYLE + '<link rel="stylesheet" href="/static/student-results.css?v=20261015">'
                        + '<link rel="stylesheet" href="/static/student-home.css?v=20261209">'
+                       + '<link rel="stylesheet" href="/static/project-list.css?v=1">'
                        + student_dashboard(projects, csrf_token(), header, messages, results, focus,
                                            any(key.startswith("result_") for key in request.args), groups=groups,
-                                           project_states=project_states, today=today, class_assignments=home_assignments))
+                                           project_states=project_states, today=today, class_assignments=home_assignments,
+                                           project_query=project_query, project_status=project_status,
+                                           project_page_number=project_page_number, home_project=home_project))
 
 
 # =========================================================
@@ -1571,14 +1582,14 @@ def create_project():
         return redirect("/")
 
 
-    add_project(name)
+    project_id = add_project(name)
 
     flash(
         "Проект создан!",
         "success"
     )
 
-    return redirect("/")
+    return redirect(home_project_url(project_id))
 
 
 # =========================================================
@@ -3628,157 +3639,11 @@ def project_assessment(project_id):
 
 
 def build_teacher_overview(teacher):
-
-    with closing(get_db()) as conn:
-        params = (teacher["id"], teacher["id"])
-        scope = """WITH visible_projects AS (
-            SELECT id, name, owner_id FROM projects WHERE owner_id=? OR EXISTS (
-                SELECT 1 FROM project_members m
-                WHERE m.project_id=projects.id AND m.user_id=?
-            )
-        ) """
-        projects = conn.execute(scope + "SELECT id, name, owner_id FROM visible_projects ORDER BY id DESC", params).fetchall()
-        if not projects:
-            return []
-
-        # Repeat the access scope so inaccessible projects never enter a batch.
-        def grouped(sql):
-            result = defaultdict(list)
-            for row in conn.execute(scope + sql, params):
-                result[row["project_id"]].append(row)
-            return result
-
-        tasks_by_project = grouped("""
-            SELECT t.*, u.username AS assignee_name FROM tasks t
-            JOIN visible_projects v ON v.id=t.project_id
-            LEFT JOIN users u ON u.id=t.assignee_id
-            ORDER BY CASE t.priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2
-                WHEN 'normal' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, t.id""")
-        students_by_project = grouped("""
-            SELECT m.project_id, u.id, u.username, u.role FROM project_members m
-            JOIN visible_projects v ON v.id=m.project_id
-            JOIN users u ON u.id=m.user_id WHERE u.role='student'
-            ORDER BY u.username""")
-        stages_by_project = grouped("""
-            SELECT s.*, author.username AS author_name, reviewer.username AS reviewer_name
-            FROM project_stages s JOIN visible_projects v ON v.id=s.project_id
-            LEFT JOIN users author ON author.id=s.submitted_by
-            LEFT JOIN users reviewer ON reviewer.id=s.reviewed_by""")
-        defenses_by_project = grouped("""
-            SELECT d.project_id, d.state, d.revision, d.updated_at, a.username AS author_name
-            FROM project_defenses d JOIN visible_projects v ON v.id=d.project_id
-            LEFT JOIN users a ON a.id=d.author_id""")
-        reports_by_project = grouped("""
-            SELECT t.project_id, r.id, r.task_id, r.body, r.created_at, u.username
-            FROM tasks t JOIN visible_projects v ON v.id=t.project_id
-            JOIN task_updates r ON r.id=(
-                SELECT MAX(latest.id) FROM task_updates latest WHERE latest.task_id=t.id
-            )
-            JOIN users u ON u.id=r.user_id ORDER BY r.id DESC""")
     today = business_today()
-    overview = []
-
-    for project_row in projects:
-
-        pid = project_row["id"]
-        completed_stages, current_stage = stage_summary(stages_from_rows(stages_by_project[pid]))
-        video_defense = (defenses_by_project[pid][0] if defenses_by_project[pid]
-                         else {"revision": 0})
-        needs_review = bool(current_stage and current_stage['state'] == 'review') or bool(video_defense['revision'] and video_defense['state'] == 'submitted')
-        tasks = tasks_by_project[pid]
-        students = students_by_project[pid]
-
-        stats = {
-            student["id"]: {
-                "id": student["id"],
-                "name": student["username"],
-                "total": 0,
-                "done": 0,
-                "overdue": 0,
-            }
-            for student in students
-        }
-
-        counts = {"todo": 0, "progress": 0, "done": 0, "overdue": 0,
-                  "soon": 0, "unassigned": 0}
-        attention = []
-
-        for task in tasks:
-
-            status = task["status"] if task["status"] in ("todo", "progress", "done") else "todo"
-            counts[status] += 1
-
-            due = deadline_info(task['deadline'], status, today)
-            days_left = due['days']
-            is_overdue = due['state'] == 'overdue'
-
-            if is_overdue:
-                counts["overdue"] += 1
-            if status != "done" and days_left is not None and 0 <= days_left <= 3:
-                counts["soon"] += 1
-            if status != "done" and task["assignee_id"] not in stats:
-                counts["unassigned"] += 1
-
-            student_stat = stats.get(task["assignee_id"])
-
-            if student_stat is not None:
-                student_stat["total"] += 1
-                if status == "done":
-                    student_stat["done"] += 1
-                if is_overdue:
-                    student_stat["overdue"] += 1
-
-            if status == "done":
-                continue
-
-            reasons = []
-
-            if is_overdue:
-                reasons.append(deadline_text(due))
-            elif days_left is not None and days_left <= 3:
-                reasons.append(deadline_text(due))
-
-            if task["assignee_id"] not in stats:
-                reasons.append("нет ответственного")
-
-            if reasons:
-                attention.append({
-                    "task": task,
-                    "reasons": reasons,
-                    "sort": days_left if days_left is not None else 9999,
-                })
-
-        attention.sort(key=lambda item: item["sort"])
-
-        task_titles = {task["id"]: task["title"] for task in tasks}
-        overview.append({
-            "id": pid,
-            "completed_stages": completed_stages,
-            "defense_state": DEFENSE_STATES[video_defense['state']] if video_defense['revision'] else 'Запись ещё не добавлена',
-            "defense": dict(video_defense),
-            "current_stage": current_stage,
-            "name": project_row["name"],
-            "total": len(tasks),
-            "counts": counts,
-            "progress": percent(counts["done"], len(tasks)),
-            "students": list(stats.values()),
-            "attention": attention,
-            "can_manage": False,
-            "legacy_owner": project_row['owner_id'] == teacher['id'],
-            "needs_review": needs_review,
-            "health": (
-                "overdue" if counts["overdue"] else
-                "attention" if counts["soon"] or counts["unassigned"] or needs_review else
-                "done" if tasks and counts["done"] == len(tasks) else
-                "empty" if not tasks else "normal"
-            ),
-            "reports": [
-                {"task_id": report["task_id"], "task_title": task_titles[report["task_id"]], "report": report}
-                for report in reports_by_project[pid]
-            ],
-        })
-
-    return overview
+    with closing(get_db()) as conn:
+        overview = load_teacher_projects(conn, teacher['id'], today, cabinet=True, reports=True)
+        load_attention(conn, teacher['id'], overview, today)
+        return overview
 
 
 def render_attention_task(project_id, item):
@@ -3800,10 +3665,10 @@ def render_teacher_project(project):
     stage = project["current_stage"]
     stage_note = (f'Текущий этап {stage["number"]}: {escape(stage["title"])} · {stage_label(stage)}'
                   if stage else 'Все пять этапов приняты учителем')
-    access_note = '<span class="t-muted">Проверка результатов · задачами и командой управляет ученик-владелец</span>'
+    ownership_form = ''
     if project['legacy_owner']:
         options = ''.join(f'<option value="{student["id"]}">{escape(student["name"])}</option>' for student in project['students'])
-        access_note += ('<p>Этот старый проект создан учителем. Передайте управление ученику: задания и результаты сохранятся, вы останетесь учителем проекта.</p>'
+        ownership_form = ('<p>У проекта пока нет ученика-владельца. Вы сможете проверять работы и после передачи проекта.</p>'
                        + f'<form method="post" action="/project/{project["id"]}/transfer">{csrf_input()}<label>Ученик-владелец<select name="student_id"><option value="">Выберите ученика</option>{options}</select></label><label>Или логин ученика<input name="student_username" maxlength="30" placeholder="Если ученика пока нет в проекте"></label><button type="submit" data-ui-icon="arrow">Передать проект ученику</button></form>')
     overdue_chip = (
         f'<span class="t-chip bad">Просрочено: {counts["overdue"]}</span>'
@@ -3853,23 +3718,29 @@ def render_teacher_project(project):
             render_attention_task(project["id"], item)
             for item in project["attention"]
         )
-        attention_html = f'<div class="t-sub">Требуют внимания</div>{items}'
+        attention_html = f'<div class="t-sub">Требуют внимания</div>{items}<a class="action-link" href="/project/{project["id"]}#task-board">Все задачи {icon("arrow")}</a>'
 
     return f"""
     <section class="t-project">
         <div class="t-project-head">
-            <h2>{escape(project["name"])}</h2>
-            <span class="teacher-health {health}">{health_labels[health]}</span>
-            <a href="/project/{project["id"]}" class="teacher-board-link">Открыть проект {icon('arrow')}</a>
-            <a href="/project/{project["id"]}/assessment" class="teacher-board-link">Оценивание {icon('arrow')}</a>
-            <a href="/project/{project["id"]}/stages" class="teacher-board-link">Этапы: {project["completed_stages"]}/5 приняты {icon('arrow')}</a>
+            <div class="teacher-project-heading">
+                <h2>{escape(project["name"])}</h2>
+                <p class="teacher-project-meta">Принято {project["completed_stages"]} из 5 этапов · Готово {counts["done"]} из {project["total"]} задач</p>
+            </div>
+            <div class="teacher-project-actions">
+                <span class="teacher-health {health}">{health_labels[health]}</span>
+                <a href="/project/{project["id"]}" class="teacher-board-link">Открыть проект {icon('arrow')}</a>
+            </div>
+        </div>
+        <details class="ui-project-more"><summary>Этапы, команда и задачи</summary>
+        <nav class="teacher-project-links" aria-label="Разделы проекта">
+            <a href="/project/{project["id"]}/stages" class="teacher-board-link">Этапы {icon('arrow')}</a>
             <a href="/project/{project["id"]}/team" class="teacher-board-link">Команда {icon('arrow')}</a>
             <a href="/project/{project["id"]}/defense" class="teacher-board-link">Видеозащита {icon('arrow')}</a>
-        </div>
-        {access_note}
-        <p class="t-muted">{stage_note}</p>
-        <p class="t-muted">Видеозащита: {project['defense_state']}</p>
-        <details class="ui-project-more"><summary>Задачи и прогресс команды</summary><div class="t-chips">
+            <a href="/project/{project["id"]}/assessment" class="teacher-board-link">Оценивание {icon('arrow')}</a>
+        </nav>
+        <p class="t-muted">{stage_note}</p><p class="t-muted">Видеозащита: {project['defense_state']}</p>{ownership_form}
+        <div class="t-chips">
             <span class="t-chip">Новые: {counts["todo"]}</span>
             <span class="t-chip">В работе: {counts["progress"]}</span>
             <span class="t-chip">Готово: {counts["done"]}</span>
@@ -4085,8 +3956,12 @@ def teacher_cabinet():
              or focus == "attention" and bool(project["attention"]))
     ]
     queue = queue_page(visible_projects, kind, sort, page, query_folded)
-    queue_html = render_queue(queue, dict(q=query, focus=focus, kind=kind,
-                                         project=project_id, sort=sort), has_projects=bool(overview))
+    project_rows, project_page_number, project_pages = paginate_projects(visible_projects, request.args.get('project_page', '1'))
+    filter_params = dict(q=query, focus=focus, kind=kind, project=project_id, sort=sort)
+    queue_params = dict(filter_params)
+    if project_page_number > 1:
+        queue_params['project_page'] = project_page_number
+    queue_html = render_queue(queue, queue_params, has_projects=bool(overview))
     kind_options = ''.join(f'<option value="{v}" {"selected" if kind == v else ""}>{label}</option>'
                            for v, label in WORK_KINDS.items())
     sort_options = ''.join(f'<option value="{v}" {"selected" if sort == v else ""}>{label}</option>'
@@ -4110,11 +3985,11 @@ def teacher_cabinet():
         messages += f'<div class="{category}">{escape(text)}</div>'
 
     projects_html = "".join(
-        render_teacher_project(project) for project in visible_projects
+        render_teacher_project(project) for project in project_rows
     ) or ("""
         <div class="empty">
             <h3>Ничего не найдено</h3>
-            <p>Измените запрос или <a href="/teacher">сбросьте фильтры</a>.</p>
+            <p>Измените запрос или <a href="/teacher#teacher-projects">сбросьте фильтры</a>.</p>
         </div>
     """ if overview else """
         <div class="empty">
@@ -4128,6 +4003,21 @@ def teacher_cabinet():
         for value, label in (("all", "Все проекты"), ("overdue", "Просрочены задачи учеников"), ("review", "Ожидают моей проверки"),
                              ("attention", "Требуют внимания"), ("done", "Все задачи выполнены"))
     )
+    list_params = {key: value for key, value in filter_params.items() if value not in (None, '')}
+    list_params['page'] = queue['page']
+    list_links = page_links('/teacher', project_page_number, project_page_number < project_pages,
+                            list_params, '#teacher-projects',
+                            page_key='project_page', page_total=project_pages)
+    id_input = f'<input type="hidden" name="project" value="{project_id}">' if project_id else ''
+    project_tools = f"""<form class="project-list-tools" method="get" action="/teacher#teacher-projects"
+            aria-label="Поиск и фильтры проектов">
+        {id_input}<input type="hidden" name="kind" value="{kind}"><input type="hidden" name="sort" value="{sort}">
+        <label>Поиск проектов<input type="search" name="q" maxlength="100" placeholder="Проект или ученик"
+            value="{escape(query, quote=True)}"></label>
+        <label>Состояние<select name="focus">{focus_options}</select></label>
+        <div class="project-list-actions"><button type="submit">{icon('search')} Найти</button>
+        {'<a href="/teacher#teacher-projects" class="action-link">Сбросить</a>' if query or focus != 'all' or project_id else ''}</div>
+        </form>""" if overview else ''
     attention_items = sorted(
         [(project, item) for project in visible_projects for item in project["attention"]
          if focus != 'review' and (focus != 'overdue' or item['task']['status'] != 'done' and item['sort'] < 0)],
@@ -4150,6 +4040,7 @@ def teacher_cabinet():
         PAGE_STYLE
         + TEACHER_STYLE
         + '<link rel="stylesheet" href="/static/teacher-queue.css?v=20261014">'
+        + '<link rel="stylesheet" href="/static/project-list.css?v=1">'
         + f"""
         <div class="container workspace teacher-workspace">
             {render_header(user)}
@@ -4162,7 +4053,7 @@ def teacher_cabinet():
                 {messages}
                 <div class="t-stats">
                     <a class="t-stat" href="/teacher#review-queue"><strong data-review-count="{review_count}">{review_count}</strong><span>На проверке</span></a>
-                    <div class="t-stat"><strong>{len(overview)}</strong><span>Проектов</span></div>
+                    <a class="t-stat" href="/teacher#teacher-projects"><strong>{len(overview)}</strong><span>Проектов</span></a>
                     <div class="t-stat"><strong>{len(student_ids)}</strong><span>Учеников</span></div>
                     <a class="t-stat {overdue_class}" href="/teacher?focus=overdue#task-attention"><strong>{overdue_tasks}</strong><span>Задач просрочено</span></a>
                 </div>
@@ -4188,9 +4079,12 @@ def teacher_cabinet():
                     <section class="teacher-panel" id="task-attention"><h2>{attention_title}</h2>{attention_html}</section>
                 </div>
                 {cabinet_shortcuts(teacher=True)}
-                <details class="ds-teacher-projects" id="teacher-projects"><summary>Проекты учеников</summary><div class="section-title">
-                    <span class="t-muted">Показано {len(visible_projects)} из {len(overview)}</span></div>
-                {projects_html}</details>
+                <details class="ds-teacher-projects" id="teacher-projects"
+                    {'open' if project_page_number > 1 or query or focus != 'all' or project_id else ''}>
+                    <summary>Проекты учеников</summary>
+                    {project_tools}<p class="project-list-count">Показано {len(project_rows)} из {len(overview)}{f" · Найдено {len(visible_projects)}" if len(visible_projects) != len(overview) else ""}</p>
+                    {projects_html}{list_links}
+                </details>
                 <details class="teacher-panel ds-guide"><summary>Как подключиться к проекту</summary><p>Передайте код ученику. Когда владелец проекта примет приглашение, подтвердите сопровождение.</p><a class="teacher-primary-link" href="/supervision">Руководитель проекта {icon('arrow')}</a></details>
             </main>
         </div>
