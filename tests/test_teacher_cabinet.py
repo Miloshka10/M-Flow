@@ -1435,14 +1435,11 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         for path in ('/login', '/register', '/teacher/login', '/teacher/register'):
             page = self.client.get(path).text
             self.assertEqual(page.count('/static/graphics.css'), 1)
-            if path.endswith('/login'):
-                self.assertIn('id="orb-wheel"', page)
-                self.assertIn('/static/orb-entry.js', page)
-                self.assertIn('id="entry-heading"', page)
-                self.assertNotIn('/static/access-orbit.js', page)
-            else:
-                self.assertNotIn('id="engine-model"', page)
-                self.assertNotIn('/static/engine-login.js', page)
+            self.assertIn('/static/account-entry.css', page)
+            self.assertIn('id="entry-heading"', page)
+            self.assertIn('class="entry-graphic" aria-hidden="true"', page)
+            self.assertNotIn('/static/orb-entry.js', page)
+            self.assertNotIn('/static/engine-login.js', page)
             self.assertNotIn('Школьная медиастудия', page)
             self.assertNotIn('by Minich', page)
             self.assertNotIn('project-kit.svg', page)

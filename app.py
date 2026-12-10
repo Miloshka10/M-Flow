@@ -203,9 +203,8 @@ def render_page(html, title=None):
     auth_assets = ('<link rel="stylesheet" href="/static/auth.css?v=20261123-login-orbits">'
                    f'<script src="/static/auth.js?v={APPEARANCE_VERSION}" defer></script>'
                    if 'class="auth-page ' in html else '')
-    if 'id="orb-entry"' in html:
-        auth_assets += ('<link rel="stylesheet" href="/static/orb-entry.css">'
-                        '<script src="/static/orb-entry.js" defer></script>')
+    if 'id="account-entry"' in html:
+        auth_assets += '<link rel="stylesheet" href="/static/account-entry.css?v=1">'
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
     dashboard_script = ('<script src="/static/dashboard.js?v=20261106-work" defer></script>'
                         if 'id="project-create"' in html and 'data-suite-dashboard' not in html else '')
@@ -235,7 +234,7 @@ def render_page(html, title=None):
         '<link rel="stylesheet" href="/static/navigation.css?v=20261123-classroom">'
         f'<link rel="stylesheet" href="/static/icon-symbols.css?v={APPEARANCE_VERSION}">'
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
-        '<link rel="stylesheet" href="/static/interface.css?v=20261209-workspace">'
+        '<link rel="stylesheet" href="/static/interface.css?v=20261210-sections">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">' if authenticated else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -1118,7 +1117,6 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
             <input id="auth-username" name="username" value="{username}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"{field_attributes('username')} required>
             {field_error('username')}</div>
             {password_control('password', 'current-password')}
-            {error_html}
         """
         submit_label = "Попробовать снова" if error else "Войти"
     else:
@@ -1143,33 +1141,17 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
     if is_teacher and not is_login and not teacher_registration_code():
         auth_form = '<p class="auth-intro">Регистрация учителей пока закрыта. За доступом обратитесь к организатору M-Flow.</p>'
 
-    if is_login:
-        html = render_template('orb_entry.html', role=role, prefix=prefix, form=auth_form,
-                               header=access_header(f'{prefix}/login', show_theme=False),
-                               footer=access_footer())
-        return render_page(html, title="Вход — M-Flow")
-    return render_page(
-        f"""
-        <div class="auth-page access-page auth-role-{role} auth-mode-{mode}">
-            {access_header(f'{prefix}/login', show_theme=False)}
-            <div class="auth-card">
-                <main class="auth-form-side">
-                    <div class="auth-form-inner">
-                    <h1>{"Войти в M-Flow" if is_login else "Создать аккаунт"}</h1>
-                    <nav class="auth-role-switch" aria-label="Выбор роли">
-                        <a href="{student_url}" class="{"active" if not is_teacher else ""}" {"aria-current='page'" if not is_teacher else ""}>Я ученик</a>
-                        <a href="{teacher_url}" class="{"active" if is_teacher else ""}" {"aria-current='page'" if is_teacher else ""}>Я учитель</a>
-                    </nav>
-                    {error_html}
-                    {auth_form}
-                    <p class="auth-footer">{switch_text} <a href="{prefix}/{switch_mode}">{switch_label}</a></p>
-                    </div>
-                </main>
-            </div>
-            {access_footer()}
-        </div>
-        """, title="Вход — M-Flow" if is_login else "Регистрация — M-Flow"
+    roles = (
+        ('student', student_url, 'Я ученик', icon('folder')),
+        ('teacher', teacher_url, 'Я учитель', icon('review')),
     )
+    title = 'Вход в M-Flow' if is_login else 'Создать аккаунт'
+    html = render_template(
+        'account_entry.html', role=role, roles=roles, mode=mode, form=auth_form, error=error_html,
+        title=title, switch_text=switch_text, switch_label=switch_label, switch_url=f'{prefix}/{switch_mode}',
+        header=access_header(f'{prefix}/login'), footer=access_footer(show_theme=False),
+    )
+    return render_page(html, title='Вход — M-Flow' if is_login else 'Регистрация — M-Flow')
 
 
 def auth_wait(mode, role, seconds):
@@ -3595,7 +3577,7 @@ def project_assessment(project_id):
         saved = f'{state} · {format_timestamp(row["updated_at"])}' if row else state
         conflict = (f'<p class="assessment-conflict"><a class="action-link" href="/project/{project_id}/assessment?student_id={selected["id"]}{class_suffix}" target="_blank" rel="noopener noreferrer">Открыть сохранённую оценку {icon("external")}</a> Сравните версии в двух вкладках и перенесите нужные изменения.</p>' if stale_assessment else '')
         blocked = 'disabled' if stale_assessment else ''
-        content = f"""<nav class="assessment-people">{links}</nav><section class="card">
+        content = f"""<nav class="assessment-people" aria-label="Выбор ученика">{links}</nav><section class="card">
             <h2>Оценивание: {escape(selected['username'])}</h2><p>{saved}</p>{conflict}
             <form method="post" id="assessment-form" data-guard-draft data-draft-unsaved="{int(request.method == 'POST')}">
                 <input type="hidden" name="student_id" value="{selected['id']}">
@@ -3629,7 +3611,7 @@ def project_assessment(project_id):
             content = f'<section class="card"><h2>Оценка ещё не опубликована</h2><p>Здесь появятся ваши баллы и примечание учителя. Приём этапов и видеозащиты не выставляет баллы автоматически. Дождитесь публикации учителем; оценки других участников здесь не показываются.</p><a href="/project/{project_id}">Посмотреть следующий шаг {icon('arrow')}</a></section>'
     conn.close()
     messages = "".join(f'<p role="status">{escape(message)}</p>' for message in get_flashed_messages())
-    return render_page(PAGE_STYLE + f'''<link rel="stylesheet" href="/static/assessment.css">
+    return render_page(PAGE_STYLE + f'''<link rel="stylesheet" href="/static/assessment.css?v=20261210">
         <div class="app">{render_header(user)}<main class="main-content assessment-page">
         <a class="back" href="/project/{project_id}">{icon('arrow-left')} К обзору проекта</a>{class_back}
         <h1>Оценивание · {escape(project_name)}</h1>{project_navigation(project_id, "assessment")}

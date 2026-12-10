@@ -98,11 +98,12 @@ def access_header(href='/login', *, show_theme=True):
             f'M-Flow<span class="ui-brand-dot">.</span></a>{theme}</header>')
 
 
-def access_footer(*, orbit=False):
+def access_footer(*, orbit=False, show_theme=True):
     motion = ('''<button type="button" class="auth-orbit-toggle" data-orbit-pause aria-label="Пауза анимации"
                         aria-pressed="false" hidden><span aria-hidden="true"></span></button>''' if orbit else '')
-    return (f'<footer class="auth-page-footer"><a href="/data">Данные и помощь</a>'
-            f'<div class="auth-page-options">{motion}{theme_button()}</div></footer>')
+    controls = motion + (theme_button() if show_theme else '')
+    options = f'<div class="auth-page-options">{controls}</div>' if controls else ''
+    return f'<footer class="auth-page-footer"><a href="/data">Данные и помощь</a>{options}</footer>'
 
 
 def project_art():

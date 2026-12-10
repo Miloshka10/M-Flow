@@ -2,6 +2,7 @@
 from html import escape
 import re
 from database import execute_schema
+from deadlines import format_timestamp
 from interface import icon
 from navigation import stage_result_target
 
@@ -137,7 +138,7 @@ def render_items(rows, token):
         items.append(f'''<li class="notification-item {'is-unread' if unread else ''}">
             <a href="{escape(target, quote=True)}"><strong>{escape(row['title'])}</strong>
             <span>{escape(row['project_name'])}</span><span>{escape(row['message'])}</span>{feedback}</a>
-            <div class="notification-meta"><time>{escape(row['created_at'])} UTC</time>{button}</div></li>''')
+            <div class="notification-meta"><span>{format_timestamp(row['created_at'])}</span>{button}</div></li>''')
     return '<ul class="notification-list">' + ''.join(items) + '</ul>'
 
 
