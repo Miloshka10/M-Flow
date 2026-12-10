@@ -1,0 +1,3 @@
+demo_materials/*.pdf binary
+start_cloud_demo.sh text eol=lf
+scripts/demo-bin/tesseract text eol=lf
