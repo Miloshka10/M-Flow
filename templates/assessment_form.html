@@ -1,0 +1,48 @@
+<nav class="assessment-people" aria-label="Выбор ученика">{{ links|safe }}</nav>
+{{ conflict|safe }}
+<form method="post" id="assessment-form" data-guard-draft data-draft-unsaved="{{ unsaved|int }}"
+      data-maximum="{{ maximum }}" data-bands='{{ bands|tojson }}'>
+  <input type="hidden" name="student_id" value="{{ selected.id }}">
+  <input type="hidden" name="csrf_token" value="{{ token }}">
+  <input type="hidden" name="assessment_version" value="{{ version }}">
+  <div class="rubric-identity">
+    <label>ФИО ученика<input name="student_name" maxlength="100" required value="{{ student_name }}"></label>
+    <span>{{ saved }}</span>
+  </div>
+  {% set filled = scores.values()|reject('none')|list|length %}
+  <div class="rubric-summary">
+    <strong id="assessment-total" aria-live="polite">Итого: {{ total }} / {{ maximum }}{% if grade is not none %} · Оценка: {{ grade }}{% endif %}</strong>
+    <progress max="{{ criteria|length }}" value="{{ filled }}" aria-label="Заполнено критериев"></progress>
+    <div class="rubric-count" aria-live="polite">
+      <span data-count>Критерии · {{ filled }} из {{ criteria|length }}</span>
+      <button type="button" class="secondary" data-missing hidden>К пропуску</button>
+    </div>
+  </div>
+  <div class="rubric-rows">
+    {% for key, label, limit in criteria %}
+    <label class="rubric-row">
+      <span>{{ key }}. {{ label }}</span>
+      <select name="criterion_{{ key }}" aria-label="{{ label }}, максимум {{ limit }}">
+        <option value="">—</option>
+        {% for value in range(limit + 1) %}
+        <option value="{{ value }}"{% if scores.get(key) == value %} selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+      <small>из {{ limit }}</small>
+    </label>
+    {% endfor %}
+  </div>
+  <div class="rubric-decision">
+    <details><summary>Шкала оценок</summary>
+      {% for minimum, mark in bands %}
+      <div class="rubric-band"><strong>{{ mark }}</strong><span>{{ minimum }}–{{ maximum if loop.first else bands[loop.index0 - 1][0] - 1 }} баллов</span></div>
+      {% endfor %}
+    </details>
+    <label>Примечание учителя<textarea name="note" maxlength="1000" rows="4">{{ note }}</textarea></label>
+    <p>{{ 'Если вернуть оценку в черновик, ученик перестанет её видеть.' if published else 'Ученик увидит баллы и примечание после публикации.' }}</p>
+    <div class="assessment-actions">
+      <button name="action" value="draft" type="submit" data-ui-icon="save" {% if blocked %}disabled{% endif %}>{{ 'Вернуть в черновик' if published else 'Сохранить черновик' }}</button>
+      <button name="action" value="published" type="submit" data-ui-icon="check" {% if blocked %}disabled{% endif %}>Опубликовать оценку</button>
+    </div>
+  </div>
+</form>

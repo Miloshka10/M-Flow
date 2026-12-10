@@ -61,7 +61,7 @@ from navigation import bounded_page, page_links, paginate_projects, project_navi
 from ui_components import notice
 from interface import APPEARANCE_VERSION, access_footer, access_header, appearance_assets, document_title, icon, shell_header
 from student_results import parameters as result_parameters, load_results, render_results, load_focus, load_project_states
-from grading import CRITERIA, MAX_SCORE, RUBRIC_VERSION, parse_scores, summarize, load_scores, assessment_version
+from grading import CRITERIA, GRADE_BANDS, MAX_SCORE, RUBRIC_VERSION, parse_scores, summarize, load_scores, assessment_version
 from project_stages import (initialize_stages, get_stages, stage_summary, stage_label,
                             change_stage, render_stages, STAGE_DESCRIPTIONS, STATE_LABELS)
 from teamwork import (initialize_teamwork, profile_for, save_profile, directory, invite_student,
@@ -210,8 +210,8 @@ def render_page(html, title=None):
                         if 'id="project-create"' in html and 'data-suite-dashboard' not in html else '')
     guard_script = '<script src="/static/form-guard.js?v=20261209-drafts" defer></script>' if ' data-guard-draft ' in html else ''
     if ' data-stage-draft=' in html:
-        guard_script += '<script src="/static/stage-upload.js?v=1" defer></script>'
-    shell_scripts = ('<script src="/static/navigation.js?v=20261017-fixes" defer></script>'
+        guard_script += '<link rel="stylesheet" href="/static/stage-upload.css?v=1"><script src="/static/stage-upload.js?v=2" defer></script>'
+    shell_scripts = ('<script src="/static/navigation.js?v=20261210-sections" defer></script>'
                      '<script src="/static/interface.js?v=20261115-panel" defer></script>'
                      + guard_script
                      + '<script src="/static/design-suite.js?v=20261210-projects" defer></script>') if authenticated else guard_script
@@ -234,7 +234,7 @@ def render_page(html, title=None):
         '<link rel="stylesheet" href="/static/navigation.css?v=20261123-classroom">'
         f'<link rel="stylesheet" href="/static/icon-symbols.css?v={APPEARANCE_VERSION}">'
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
-        '<link rel="stylesheet" href="/static/interface.css?v=20261210-sections">'
+        '<link rel="stylesheet" href="/static/interface.css?v=20261210-rubric">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">' if authenticated else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -3567,29 +3567,16 @@ def project_assessment(project_id):
                 raise
         class_suffix = escape(class_params, quote=True)
         links = " ".join(f'<a class="assessment-person" href="?student_id={s["id"]}{class_suffix}" aria-current="{str(s["id"] == selected["id"]).lower()}">{escape(s["username"])}</a>' for s in students)
-        fields = ""
-        for key, label, maximum in CRITERIA:
-            options = '<option value="">Не оценено</option>' + "".join(
-                f'<option value="{v}" {"selected" if scores.get(key) == v else ""}>{v}</option>' for v in range(maximum + 1))
-            fields += f'<tr><td data-label="Критерий">{key}. {escape(label)}</td><td data-label="Максимум">{maximum}</td><td data-label="Баллы"><select name="criterion_{key}" aria-label="{escape(label)}">{options}</select></td></tr>'
         total, grade = summarize(scores)
         state = ("Опубликована" if row["state"] == "published" else "Черновик") if row else "Ещё не сохранена"
         saved = f'{state} · {format_timestamp(row["updated_at"])}' if row else state
         conflict = (f'<p class="assessment-conflict"><a class="action-link" href="/project/{project_id}/assessment?student_id={selected["id"]}{class_suffix}" target="_blank" rel="noopener noreferrer">Открыть сохранённую оценку {icon("external")}</a> Сравните версии в двух вкладках и перенесите нужные изменения.</p>' if stale_assessment else '')
-        blocked = 'disabled' if stale_assessment else ''
-        content = f"""<nav class="assessment-people" aria-label="Выбор ученика">{links}</nav><section class="card">
-            <h2>Оценивание: {escape(selected['username'])}</h2><p>{saved}</p>{conflict}
-            <form method="post" id="assessment-form" data-guard-draft data-draft-unsaved="{int(request.method == 'POST')}">
-                <input type="hidden" name="student_id" value="{selected['id']}">
-                <input type="hidden" name="csrf_token" value="{token}">
-                <input type="hidden" name="assessment_version" value="{escape(version, quote=True)}">
-                <label>ФИО ученика<input name="student_name" maxlength="100" required value="{escape(student_name, quote=True)}"></label>
-                <div class="assessment-table"><table><thead><tr><th>Критерий</th><th>Максимум</th><th>Баллы</th></tr></thead><tbody>{fields}</tbody></table></div>
-                <p id="assessment-total" aria-live="polite">Итого: {total} / {MAX_SCORE} · Оценка: {grade if grade is not None else 'не все критерии заполнены'}</p>
-                <label>Примечание учителя<textarea name="note" maxlength="1000" rows="4">{escape(note)}</textarea></label>
-                <p>Черновик виден только вам. Публикация открывает оценку ученику. Сохранение опубликованной оценки как черновика снова скроет её.</p>
-                <div class="assessment-actions"><button name="action" value="draft" type="submit" data-ui-icon="save" {blocked}>Сохранить черновик</button><button name="action" value="published" type="submit" data-ui-icon="check" {blocked}>Опубликовать оценку</button></div>
-            </form></section>"""
+        content = render_template(
+            'assessment_form.html', links=links, selected=selected, saved=saved, conflict=conflict,
+            unsaved=request.method == 'POST', blocked=stale_assessment, token=token, version=version,
+            student_name=student_name, note=note, criteria=CRITERIA, scores=scores, total=total,
+            maximum=MAX_SCORE, grade=grade, bands=GRADE_BANDS, published=bool(row and row['state'] == 'published'),
+        )
     elif is_teacher:
         if request.method == "POST":
             conn.close()
@@ -3602,22 +3589,21 @@ def project_assessment(project_id):
         for row in rows:
             scores = load_scores(row)
             total, grade = summarize(scores)
-            fields = "".join(f'<tr><td data-label="Критерий">{escape(label)}</td><td data-label="Баллы">{scores.get(key)} / {maximum}</td></tr>' for key, label, maximum in CRITERIA)
-            content += f'''<section class="card"><h2>{escape(row['student_name'])}</h2>
-                <p>Учитель: {escape(row['teacher_name'])} · {format_timestamp(row['updated_at'])}</p>
-                <div class="assessment-table"><table><thead><tr><th>Критерий</th><th>Баллы</th></tr></thead><tbody>{fields}</tbody></table></div>
-                <h3>Итого: {total} / {MAX_SCORE} · Оценка: {grade}</h3><p class="assessment-note">{escape(row['note'] or 'Учитель опубликовал оценку без примечания.')}</p></section>'''
+            content += render_template(
+                'assessment_result.html', row=row, updated=format_timestamp(row['updated_at']),
+                criteria=CRITERIA, scores=scores, total=total, maximum=MAX_SCORE, grade=grade,
+            )
         if not rows:
-            content = f'<section class="card"><h2>Оценка ещё не опубликована</h2><p>Здесь появятся ваши баллы и примечание учителя. Приём этапов и видеозащиты не выставляет баллы автоматически. Дождитесь публикации учителем; оценки других участников здесь не показываются.</p><a href="/project/{project_id}">Посмотреть следующий шаг {icon('arrow')}</a></section>'
+            content = f'<section class="card"><h2>Оценка ещё не опубликована</h2><p>После публикации здесь появятся баллы по каждому критерию и комментарий учителя.</p><a href="/project/{project_id}">Посмотреть следующий шаг {icon('arrow')}</a></section>'
     conn.close()
     messages = "".join(f'<p role="status">{escape(message)}</p>' for message in get_flashed_messages())
-    return render_page(PAGE_STYLE + f'''<link rel="stylesheet" href="/static/assessment.css?v=20261210">
+    return render_page(PAGE_STYLE + f'''<link rel="stylesheet" href="/static/assessment.css?v=20261210-rubric">
         <div class="app">{render_header(user)}<main class="main-content assessment-page">
         <a class="back" href="/project/{project_id}">{icon('arrow-left')} К обзору проекта</a>{class_back}
         <h1>Оценивание · {escape(project_name)}</h1>{project_navigation(project_id, "assessment")}
-        <p>12 критериев · максимум 45 баллов. Шкала: «5» — 39–45, «4» — 30–38, «3» — 21–29, «2» — 0–20.</p>
+
         {messages}<p role="alert">{escape(error)}</p>{content}</main></div>
-        <script src="/static/assessment.js"></script>'''), status
+        <script src="/static/assessment.js?v=2"></script>'''), status
 
 
 def build_teacher_overview(teacher):
