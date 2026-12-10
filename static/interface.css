@@ -225,8 +225,8 @@ html body.mf-v2 .ui-finish-navigation { display:flex; flex-wrap:wrap; gap:18px; 
 html body.mf-v2 .ui-finish-navigation a { min-height:44px; display:inline-flex; align-items:center; padding:8px 12px; border-radius:8px; color:var(--mf-muted); }
 html body.mf-v2 .ui-finish-navigation a[aria-current] { background:var(--mf-accent-soft); color:var(--mf-accent); font-weight:600; }
 @media(max-width:650px) {
-  html body.mf-v2 .ui-finish-navigation { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin-bottom:18px; }
-  html body.mf-v2 .ui-finish-navigation a { min-width:0; flex-direction:column; justify-content:center; gap:4px; padding:8px 4px; font-size:11px; }
+  html body.mf-v2 .ui-finish-navigation { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-bottom:18px; }
+  html body.mf-v2 .ui-finish-navigation a { min-width:0; justify-content:center; text-align:center; gap:6px; padding:8px 4px; font-size:12px; }
   html body.mf-v2 .ui-finish-navigation .ui-icon { width:16px; height:16px; }
 }
 /* Student home */
@@ -685,10 +685,17 @@ html body.mf-v2 .directory-search details>div {display:grid; grid-template-colum
 html body.mf-v2 .directory-search .action-link {justify-self:start;}
 @media(max-width:650px) {
   html body.mf-v2 .project-navigation {
-    display:flex; flex-wrap:nowrap; max-width:100%; overflow-x:auto; gap:2px;
-    scroll-padding-inline:6px; scrollbar-width:thin;
+    display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); max-width:100%; gap:4px;
   }
-  html body.mf-v2 .project-navigation>a {flex:0 0 auto; flex-direction:row; min-height:44px; padding-inline:11px; white-space:nowrap;}
+  html body.mf-v2 .project-navigation>a:nth-child(n) {
+    display:flex; grid-column:span 2; justify-content:center; align-items:center;
+    flex-direction:column; gap:4px; text-align:center; min-height:48px;
+    padding:6px 3px; white-space:normal; line-height:1.26;
+  }
+  html body.mf-v2 .project-navigation>a:is([data-project-tab="finish"],[data-project-tab="history"]) {
+    grid-column:span 3; flex-direction:row;
+  }
+  html body.mf-v2 .project-navigation>a:focus-visible {outline-offset:-2px;}
 }
 html body.mf-v2 .ui-teacher-filters .teacher-filters {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr)); align-items:end;}
 html body.mf-v2 .ui-teacher-filters label {display:grid; gap:5px; min-width:0; color:var(--mf-muted); font-size:13px;}

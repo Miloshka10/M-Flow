@@ -1435,14 +1435,11 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         for path in ('/login', '/register', '/teacher/login', '/teacher/register'):
             page = self.client.get(path).text
             self.assertEqual(page.count('/static/graphics.css'), 1)
-            if path.endswith('/login'):
-                self.assertIn('id="orb-wheel"', page)
-                self.assertIn('/static/orb-entry.js', page)
-                self.assertIn('id="entry-heading"', page)
-                self.assertNotIn('/static/access-orbit.js', page)
-            else:
-                self.assertNotIn('id="engine-model"', page)
-                self.assertNotIn('/static/engine-login.js', page)
+            self.assertIn('/static/account-entry.css', page)
+            self.assertIn('id="entry-heading"', page)
+            self.assertIn('class="entry-graphic" aria-hidden="true"', page)
+            self.assertNotIn('/static/orb-entry.js', page)
+            self.assertNotIn('/static/engine-login.js', page)
             self.assertNotIn('Школьная медиастудия', page)
             self.assertNotIn('by Minich', page)
             self.assertNotIn('project-kit.svg', page)
@@ -1602,7 +1599,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         conn.close()
         self.assertIn("/project/1/stages", self.client.get("/project/1").text)
 
-    def test_auth_design_centers_form_and_keeps_theme_in_footer(self):
+    def test_entry_form_has_one_theme_switch_in_header(self):
         for path in ("/login", "/register", "/teacher/login", "/teacher/register"):
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
@@ -1612,9 +1609,10 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
             header, rest = response.text.split('</header>', 1)
             footer = rest.split('<footer class="auth-page-footer">', 1)[1]
             self.assertIn('class="brand"', header)
-            self.assertNotIn('data-theme-toggle', header)
+            self.assertIn('data-theme-toggle', header)
             self.assertEqual(response.text.count('data-theme-toggle'), 1)
-            self.assertIn('data-theme-toggle', footer)
+            self.assertIn('Данные и помощь', footer)
+            self.assertIn('Создать аккаунт' if path.endswith('/register') else 'Вход в M-Flow', rest)
             self.assertNotIn('auth-access-aside', rest)
             self.assertNotIn('by Minich', response.text)
             self.assertIn('name="username"', response.text)

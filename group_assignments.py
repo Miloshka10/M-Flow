@@ -347,7 +347,7 @@ def assignment_form(token, values, editing=False):
         <button data-ui-icon="save">{"Сохранить задание" if editing else "Выдать задание"}</button></form>'''
 
 
-STYLES = '<link rel="stylesheet" href="/static/learning-groups.css?v=20261119-assignments">'
+STYLES = '<link rel="stylesheet" href="/static/learning-groups.css?v=20261210-class-filters">'
 
 
 def render_assignments(conn, user, group, token, page, submitted=None, *, results=False, create=False):
@@ -425,9 +425,20 @@ def teacher_progress(group, assignment, rows, view, page, analysis_rows, token, 
         href = base + '#class-progress' if key == 'all' else f'{base}?view={key}#class-progress'
         return f'<a href="{href}"{current}>{label}: {count}</a>'
 
-    groups = filter_link('all', 'Все', len(rows))
-    groups += ''.join(filter_link(key, label, counts[key]) for key, label in PROGRESS.items())
-    result_filters = ''.join(filter_link(key, label, len(results[key])) for key, label in RESULTS.items())
+    progress_options = [('all', 'Все', len(rows))]
+    progress_options.extend((key, label, counts[key]) for key, label in PROGRESS.items())
+    result_options = [(key, label, len(results[key])) for key, label in RESULTS.items()]
+    groups = ''.join(filter_link(*option) for option in progress_options)
+    result_filters = ''.join(filter_link(*option) for option in result_options)
+
+    def select_options(options):
+        return ''.join(f'<option value="{key}"{" selected" if key == view else ""}>{label}: {count}</option>'
+                       for key, label, count in options)
+
+    mobile_filter = f'''<form class="class-compact-filter" method="get" action="{base}#class-progress">
+        <label>Показать<select name="view"><optgroup label="Статус работы">{select_options(progress_options)}</optgroup>
+        <optgroup label="Личные оценки">{select_options(result_options)}</optgroup></select></label>
+        <button type="submit">Применить</button></form>'''
     filtered = results[view] if view in results else [row for row in rows if view == 'all' or row['status'] == view]
     start = (page - 1) * ROSTER_SIZE
     students = []
@@ -484,8 +495,8 @@ def teacher_progress(group, assignment, rows, view, page, analysis_rows, token, 
         table += f'<form method="post" id="class-analysis">{hidden_token(token)}{submit} {refresh}</form>'
     return (f'<section class="group-panel" id="class-progress"><h2>Прогресс класса</h2>'
             f'<a class="action-link" href="{review_url}">Очередь задания: {review_count}</a>'
-            f'<nav class="group-actions" aria-label="Статус работы">{groups}</nav>'
-            f'<nav class="group-actions" aria-label="Личные оценки">{result_filters}</nav>{table}'
+            f'<nav class="group-actions class-progress-links" aria-label="Статус работы">{groups}</nav>'
+            f'<nav class="group-actions class-progress-links" aria-label="Личные оценки">{result_filters}</nav>{mobile_filter}{table}'
             + page_links(base, page, len(filtered) > start + ROSTER_SIZE, {'view': view}, '#class-progress') + '</section>')
 
 
