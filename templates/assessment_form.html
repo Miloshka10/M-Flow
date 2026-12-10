@@ -22,7 +22,7 @@
     {% for key, label, limit in criteria %}
     <label class="rubric-row">
       <span>{{ key }}. {{ label }}</span>
-      <select name="criterion_{{ key }}" aria-label="{{ label }}, максимум {{ limit }}">
+      <select name="criterion_{{ key }}" aria-label="{{ label }}, баллы из {{ limit }}">
         <option value="">—</option>
         {% for value in range(limit + 1) %}
         <option value="{{ value }}"{% if scores.get(key) == value %} selected{% endif %}>{{ value }}</option>
