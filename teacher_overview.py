@@ -34,19 +34,23 @@ def load_teacher_projects(conn, teacher_id, today, *, cabinet=False, reports=Fal
             result[row['project_id']].append(dict(row))
         return result
 
-    projects = conn.execute(scope + """SELECT p.id,p.name,p.owner_id FROM projects p
-        JOIN visible_projects v ON v.id=p.id ORDER BY p.id DESC""", params).fetchall()
+    projects = conn.execute(scope + """SELECT p.id,p.name,p.owner_id,
+        d.state AS defense_state,d.revision AS defense_revision,d.updated_at AS defense_updated_at,
+        author.username AS defense_author FROM projects p
+        JOIN visible_projects v ON v.id=p.id
+        LEFT JOIN project_defenses d ON d.project_id=p.id
+        LEFT JOIN users author ON author.id=d.author_id ORDER BY p.id DESC""", params).fetchall()
+    if not projects:
+        return []
     students = grouped(STUDENTS)
     stages = grouped("""SELECT s.project_id,s.number,s.state,s.revision,s.updated_at,s.reviewed_by,u.username AS author_name
         FROM project_stages s JOIN visible_projects v ON v.id=s.project_id
         LEFT JOIN users u ON u.id=s.submitted_by""")
-    defenses = grouped("""SELECT d.project_id,d.state,d.revision,d.updated_at,u.username AS author_name
-        FROM project_defenses d JOIN visible_projects v ON v.id=d.project_id
-        LEFT JOIN users u ON u.id=d.author_id""")
     reports_by_project = {}
     if reports:
         where = '' if report_project is None else ' WHERE t.project_id=?'
-        reports_by_project = grouped("""SELECT t.project_id,t.title AS task_title,r.id,r.task_id,r.created_at,u.username
+        body = ',r.body' if cabinet else ''
+        reports_by_project = grouped(f"""SELECT t.project_id,t.title AS task_title,r.id,r.task_id,r.created_at,u.username{body}
             FROM tasks t JOIN visible_projects v ON v.id=t.project_id
             JOIN task_updates r ON r.id=(SELECT MAX(latest.id) FROM task_updates latest WHERE latest.task_id=t.id)
             JOIN users u ON u.id=r.user_id""" + where, () if report_project is None else (report_project,))
@@ -59,10 +63,11 @@ def load_teacher_projects(conn, teacher_id, today, *, cabinet=False, reports=Fal
     for project in projects:
         pid = project['id']
         completed, current = stage_summary(stages_from_rows(stages[pid]))
-        defense = next(iter(defenses[pid]), {'revision': 0})
+        defense = dict(revision=project['defense_revision'] or 0, state=project['defense_state'],
+                       updated_at=project['defense_updated_at'], author_name=project['defense_author'])
         row = dict(id=pid, name=project['name'], completed_stages=completed, current_stage=current,
                    defense=defense, defense_state=DEFENSE_STATES[defense['state']] if defense['revision'] else 'Запись ещё не добавлена',
-                   needs_review=bool(current and current['state'] == 'review') or defense.get('state') == 'submitted',
+                   needs_review=bool(current and current['state'] == 'review') or bool(defense['revision'] and defense['state'] == 'submitted'),
                    legacy_owner=project['owner_id'] == teacher_id, can_manage=False,
                    students=[dict(id=s['id'], name=s['username']) for s in students[pid]],
                    reports=[dict(task_id=r['task_id'], task_title=r['task_title'], report=r)
@@ -103,7 +108,8 @@ def add_task_totals(project, groups, today):
     attention = bool(counts['overdue'] or counts['soon'] or counts['unassigned'])
     health = ('overdue' if counts['overdue'] else 'attention' if attention or project['needs_review'] else
               'empty' if not total else 'done' if counts['done'] == total else 'normal')
-    project.update(counts=counts, total=total, health=health, has_attention=attention, attention=[])
+    progress = round(counts['done'] / total * 100) if total else 0
+    project.update(counts=counts, total=total, progress=progress, health=health, has_attention=attention, attention=[])
 
 
 def load_attention(conn, teacher_id, projects, today):
@@ -117,7 +123,7 @@ def load_attention(conn, teacher_id, projects, today):
         FROM tasks t JOIN visible_projects v ON v.id=t.project_id
         LEFT JOIN project_members m ON m.project_id=t.project_id AND m.user_id=t.assignee_id
         LEFT JOIN users u ON u.id=m.user_id AND u.role='student'
-        WHERE t.status<>'done' AND (u.id IS NULL OR (t.deadline<>'' AND t.deadline<=?))
+        WHERE (t.status IS NULL OR t.status<>'done') AND (u.id IS NULL OR (t.deadline<>'' AND t.deadline<=?))
         ORDER BY t.project_id,CASE t.priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2
             WHEN 'normal' THEN 3 WHEN 'low' THEN 4 ELSE 5 END,t.id""",
         (*params, (today + timedelta(days=3)).isoformat()))

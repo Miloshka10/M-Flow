@@ -9,12 +9,14 @@ import material_notes
 import project_criteria
 from submission_attachments import attachment_metadata
 from interface import APPEARANCE_VERSION, appearance_assets, icon, theme_button
+from navigation import page_links, paginate_projects
 from deadlines import format_timestamp
 from project_stages import get_stages, stages_from_rows, stage_summary, stage_needs_revision, render_stages, STAGE_DESCRIPTIONS
 from work_history import event_context, recent_history, EVENTS
 
 NAMES = ('Тема', 'Работа 1', 'Работа 2', 'Работа 3', 'Документы')
-SCRIPT_VERSION = '20261205-studio'
+SCRIPT_VERSION = '20261210-projects'
+SIDEBAR_PROJECTS = 6
 
 
 def stage_status(stage):
@@ -41,6 +43,7 @@ def document(title, body):
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{escape(title)} — M-Flow</title>{appearance_assets()}'
             f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}-desk2">'
+            '<link rel="stylesheet" href="/static/project-list.css?v=1">'
             '<script defer src="/static/form-guard.js?v=20261209-drafts"></script>'
             f'{upload_script}'
             f'<script type="module" src="/static/linear-ui.js?v={SCRIPT_VERSION}"></script></head>'
@@ -49,7 +52,8 @@ def document(title, body):
 
 def sidebar(user, projects, pid=None, stages=None, selected=0, tab='result'):
     links = ''.join(f'<a class="lx-nav-row" href="/next/project/{p["id"]}" '
-                    f'data-active="{str(p["id"] == pid).lower()}">{icon("folder")}<span>{escape(p["name"])}</span></a>' for p in projects)
+                    f'data-active="{str(p["id"] == pid).lower()}">{icon("folder")}<span>{escape(p["name"])}</span></a>'
+                    for p in projects[:SIDEBAR_PROJECTS])
     steps = ''
     if stages:
         steps = '<div class="lx-nav-group"><span class="lx-nav-label">Этапы проекта</span>' + ''.join(
@@ -63,7 +67,7 @@ def sidebar(user, projects, pid=None, stages=None, selected=0, tab='result'):
                f'<a class="lx-nav-row" href="/next">{icon("folder")}<span>Проекты</span></a>'
                f'<a class="lx-nav-row" href="{"/teacher/review" if user["role"] == "teacher" else "/teams"}">{icon("review" if user["role"] == "teacher" else "team")}<span>{"Все проверки" if user["role"] == "teacher" else "Команды"}</span></a>'
                f'<a class="lx-nav-row" href="/groups">{icon("groups")}<span>Учебные группы</span></a></nav>{steps}'
-               f'<div class="lx-nav-group"><span class="lx-nav-label">Мои проекты</span>{links or "<p class=lw-muted>Проектов пока нет</p>"}</div></div>'
+               f'<div class="lx-nav-group"><span class="lx-nav-label">Быстрый доступ</span>{links or "<p class=lw-muted>Проектов пока нет</p>"}</div></div>'
                f'<div class="lx-sidebar-bottom"><a class="lx-nav-row" href="{home}">{icon("home")} {"Кабинет" if user["role"] == "teacher" else "Главная"}</a>'
                f'<a class="lx-sidebar-account" href="/profile"><span class="lx-avatar">{escape(user["username"][:2].upper())}</span><span>{escape(user["username"])}</span></a>'
                '</div>')
@@ -193,37 +197,51 @@ def register_linear_views(app, *, login_required, current_user, get_db, projects
     @login_required
     def linear_home():
         user = current_user()
+        query = request.args.get('q', '').strip()[:100]
+        folded = query.casefold()
         rows_by_project = defaultdict(list)
         with closing(get_db()) as conn:
             projects = projects_for_user(connection=conn)
-            if projects:
-                for row in conn.execute("""SELECT s.project_id, s.number, s.state, s.reviewed_by
+            matching = [p for p in projects if folded in p['name'].casefold() or folded == f'mfl-{p["id"]:03}']
+            visible, page, pages = paginate_projects(matching, request.args.get('page', '1'))
+            if visible:
+                project_ids = tuple(p['id'] for p in visible)
+                placeholders = ','.join('?' for _ in project_ids)
+                for row in conn.execute(f"""SELECT s.project_id, s.number, s.state, s.reviewed_by
                     FROM project_stages s JOIN projects p ON p.id=s.project_id
-                    WHERE p.owner_id=? OR EXISTS (
+                    WHERE p.id IN ({placeholders}) AND (p.owner_id=? OR EXISTS (
                         SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=?
-                    )""", (user['id'], user['id'])):
+                    ))""", (*project_ids, user['id'], user['id'])):
                     rows_by_project[row['project_id']].append(row)
         cards = []
         teacher = user['role'] == 'teacher'
-        review_link = '<a class="lw-button" href="/teacher/review">Все проверки</a>' if user['role'] == 'teacher' else ''
-        for p in projects:
+        for p in visible:
             stages = stages_from_rows(rows_by_project[p['id']])
             accepted, current = stage_summary(stages)
             label = status_name(stage_status(current)) if current else 'Все этапы приняты'
-            cards.append(f'<a class="ln-project-row" href="/next/project/{p["id"]}" data-project-name="{escape(p["name"].lower(), quote=True)}">{icon("folder")}<span>{escape(p["name"])}<small>MFL-{p["id"]:03} · {label}</small></span><span class="ln-progress">{accepted} / 5</span>{icon("arrow")}</a>')
-        if cards:
-            contents = ('<div class="ln-project-tools"><label>Найти проект<input type="search" data-project-search placeholder="Название проекта…"></label>'
-                        f'{review_link}</div><div class="ln-project-list">{"".join(cards)}</div>'
-                        '<p class="lw-muted" data-search-empty hidden role="status">Ничего не найдено.</p>')
+            cards.append(f'<a class="ln-project-row" href="/next/project/{p["id"]}">{icon("folder")}<span>{escape(p["name"])}<small>MFL-{p["id"]:03} · {label}</small></span><span class="ln-progress">{accepted} / 5</span>{icon("arrow")}</a>')
+        if projects:
+            reset = '<a class="lw-button" href="/next">Сбросить</a>' if query else ''
+            rows = f'<div class="ln-project-list">{"".join(cards)}</div>' if cards else '<p class="project-list-empty">Проекты не найдены.</p>'
+            links = page_links('/next', page, page < pages, {'q': query} if query else None, page_total=pages)
+            count = f'Найдено {len(matching)} из {len(projects)}' if query else f'Всего {len(projects)}'
+            contents = f'''<form class="project-list-tools" method="get" action="/next" aria-label="Поиск проектов">
+                <label>Поиск проектов<input name="q" type="search" maxlength="100"
+                    placeholder="Название или код MFL" value="{escape(query, quote=True)}"></label>
+                <div class="project-list-actions"><button type="submit">{icon('search')} Найти</button>{reset}</div>
+                </form><p class="project-list-count">{count}</p>{rows}{links}'''
         elif teacher:
             contents = '<p class="lw-muted">Проекты появятся после назначения руководителем.</p>'
         else:
             contents = ('<p class="lw-muted">У вас пока нет проектов.</p>'
                         '<a class="lw-button lw-button-primary" href="/#project-create">Создать проект</a> '
                         '<a class="lw-button" href="/teams#team-invitations">Приглашения</a>')
+        heading = 'Проекты учеников' if teacher else 'Мои проекты'
+        action = ('<a class="lw-button" href="/teacher/review">Все проверки</a>' if teacher else
+                  '<a class="lw-button lw-button-primary" href="/#project-create">Новый проект</a>' if projects else '')
         return document('Проекты', f'''<div class="lx-app-shell">{sidebar(user, projects)}
             <main class="lx-app-main" id="linear-main"><header class="lx-app-topbar">Обзор проектов{theme_button()}</header>
-            <section class="ln-projects"><h1>{"Проекты учеников" if teacher else "Мои проекты"}</h1>{contents}</section>
+            <section class="ln-projects"><div class="ln-project-heading"><h1>{heading}</h1>{action}</div>{contents}</section>
             </main></div>''')
 
     @app.get('/next/project/<int:project_id>')
@@ -248,7 +266,8 @@ def register_linear_views(app, *, login_required, current_user, get_db, projects
                     notes = material_notes.open_stage_notes(conn, project_id, current['number'], submission_id)
             history = recent_history(conn, project_id)
             members = members_for_project(project_id, connection=conn)
-            projects = projects_for_user(connection=conn)
+            recent = projects_for_user(connection=conn, limit=SIDEBAR_PROJECTS)
+            projects = [project, *(p for p in recent if p['id'] != project_id)][:SIDEBAR_PROJECTS]
             tasks = tasks_for_project(project_id, connection=conn)
         try:
             selected = int(request.args.get('stage', current['number'] if current else 5))-1

@@ -1,9 +1,57 @@
 """Shared navigation and home-state checks on disposable SQLite/PostgreSQL."""
 from contextlib import closing
+from html import unescape
 import re
 
 
 class NavigationCases:
+    def test_project_lists_page_results_and_search_beyond_first_page(self):
+        project_ids = range(40, 67)
+        student = 3
+        teacher = 1
+        with closing(self.module.get_db()) as conn:
+            conn.executemany('INSERT INTO projects(id,name,owner_id) VALUES(?,?,?)',
+                             [(pid, f'Мастерская {pid:03}', student) for pid in project_ids])
+            conn.executemany('INSERT INTO project_members(project_id,user_id) VALUES(?,?)',
+                             [(pid, uid) for pid in project_ids for uid in (student, teacher)])
+            conn.execute("INSERT INTO project_stages(project_id,number,state) VALUES(40,1,'review')")
+            conn.commit()
+        before = self.database_snapshot()
+
+        lists = (
+            (student, '/', 'project_page', r'data-project-url="/project/(\d+)"', '?project_q=МАСТЕРСКАЯ+040&project_state=review'),
+            (teacher, '/teacher', 'project_page', r'href="/project/(\d+)" class="teacher-board-link"', '?q=МАСТЕРСКАЯ+040&focus=review'),
+            (student, '/next', 'page', r'class="ln-project-row" href="/next/project/(\d+)"', '?q=mfl-040'),
+        )
+        for uid, path, page_key, card, search in lists:
+            with self.subTest(path=path):
+                self.sign_in(uid)
+                first = self.client.get(path)
+                next_page = re.search(r'<a href="([^"]+)">Следующая страница</a>', first.text)
+                self.assertIsNotNone(next_page)
+                self.assertIn(f'{page_key}=2', next_page[1])
+                second = self.client.get(unescape(next_page[1]))
+                self.assertEqual(second.status_code, 200)
+                last = self.client.get(f'{path}?{page_key}=999')
+                self.assertEqual(re.findall(card, first.text), [str(pid) for pid in range(66, 54, -1)])
+                self.assertEqual(re.findall(card, second.text), [str(pid) for pid in range(54, 42, -1)])
+                self.assertEqual(re.findall(card, last.text), ['42', '41', '40', '2', '1'])
+                self.assertIn('Страница 3 из 3', last.text)
+                self.assertEqual(re.findall(card, self.client.get(path + search).text), ['40'])
+                self.assertNotIn('Private project', first.text)
+        self.assertEqual(self.database_snapshot(), before)
+
+    def test_new_project_opens_in_focus_even_with_another_project_to_revise(self):
+        with closing(self.module.get_db()) as conn:
+            conn.execute("""INSERT INTO project_stages(project_id,number,state,reviewed_by,teacher_comment)
+                            VALUES(1,1,'progress',1,'Уточни цель')""")
+            conn.commit()
+        self.sign_in(3)
+        self.assertIn('<h2 id="focus-name">Owned project</h2>', self.client.get('/').text)
+        response = self.post('/add_project', data={'name': 'Мой новый проект'})
+        self.assertRegex(response.location, r'^/\?project=[0-9]+#home-project$')
+        self.assertIn('<h2 id="focus-name">Мой новый проект</h2>', self.client.get(response.location).text)
+
     def test_home_cards_track_review_and_defense_not_task_percent(self):
         self.sign_in(3)
         def state():

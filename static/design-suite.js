@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const initial = main.dataset.suiteView;
     const heading = main.querySelector('#dashboard-title');
     const projectLinks = [...main.querySelectorAll('[data-project-url]')].map(link => ({
-      link, selectUrl: link.getAttribute('href'), selected: link.hasAttribute('aria-current')
+      link, selectUrl: link.dataset.projectHomeUrl || link.getAttribute('href'), selected: link.hasAttribute('aria-current')
     }));
     const initialTitle = document.title;
     function view(focus = false) {
@@ -47,27 +47,6 @@ document.addEventListener('DOMContentLoaded', () => {
       panel.scrollIntoView({block: 'center'});
       document.getElementById('project-name').focus({preventScroll: true});
     }));
-    const tools = main.querySelector('.ds-project-tools');
-    const search = tools.querySelector('[data-project-search]');
-    const filter = tools.querySelector('[data-project-filter]');
-    const cards = [...main.querySelectorAll('.ds-project-card')];
-    tools.hidden = cards.length === 0;
-    function applyFilter() {
-      const query = search.value.trim().toLocaleLowerCase('ru');
-      cards.forEach(card => {
-        card.hidden = !card.dataset.projectName.toLocaleLowerCase('ru').includes(query)
-          || filter.value !== 'all' && card.dataset.projectTone !== filter.value;
-      });
-      main.querySelector('[data-project-empty]').hidden = cards.some(card => !card.hidden);
-    }
-    search.addEventListener('input', applyFilter);
-    filter.addEventListener('change', applyFilter);
-    main.querySelector('[data-clear-projects]').addEventListener('click', () => {
-      search.value = '';
-      filter.value = 'all';
-      applyFilter();
-      search.focus();
-    });
   }
 
   const error = [...document.querySelectorAll('[role="alert"],.error')].some(n => n.textContent.trim());

@@ -9,16 +9,29 @@ def bounded_page(value):
     return int(value) if value.isascii() and value.isdigit() and 0 < len(value) <= 6 and int(value) > 0 else 1
 
 
-def page_links(base, page, more, params=None, fragment=''):
+def page_links(base, page, more, params=None, fragment='', *, page_key='page', page_total=None):
     def link(number, label):
-        query = escape(urlencode(dict(params or {}, page=number)), quote=True)
+        values = dict(params or {})
+        values[page_key] = number
+        query = escape(urlencode(values), quote=True)
         return f'<a href="{base}?{query}{fragment}">{label}</a>'
     links = []
     if page > 1:
         links.append(link(page - 1, 'Предыдущая страница'))
+    if page_total is not None and page_total > 1:
+        links.append(f'<span>Страница {page} из {page_total}</span>')
     if more:
         links.append(link(page + 1, 'Следующая страница'))
     return f'<nav class="page-links" aria-label="Страницы">{"".join(links)}</nav>' if links else ''
+
+
+def paginate_projects(projects, raw_page):
+    size = 12
+    total = len(projects)
+    pages = max(1, (total + size - 1) // size)
+    page = min(bounded_page(raw_page), pages)
+    start = (page - 1) * size
+    return projects[start:start + size], page, pages
 
 
 def project_list_url(role, project_id=None):

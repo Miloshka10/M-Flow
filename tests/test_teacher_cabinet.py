@@ -1379,7 +1379,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         self.assertIn('<details id="project-create"', page)
         self.assertIn('for="project-name"', page)
         forms = FormTokens(page).forms
-        self.assertEqual(len(forms), 3)  # Project creation, notifications and result filters.
+        self.assertEqual(len(forms), 4)  # Creation, notifications, project search and result filters.
         self.assertEqual(sum(form['method'] == 'post' for form in forms), 2)
         for path in ('/project/1', '/project/1/stages', '/project/1/defense', '/profile', '/settings'):
             self.assertIn('/static/product-design.css', self.client.get(path).text)
