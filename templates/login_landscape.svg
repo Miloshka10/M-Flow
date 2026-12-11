@@ -1,0 +1,124 @@
+{# Original two-colourway alpine print. All coordinates use the same 900 × 1000 artboard. #}
+<svg class="cableway" viewBox="0 0 900 1000" preserveAspectRatio="xMidYMid slice" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="var(--zenith)"/><stop offset=".46" stop-color="var(--upper)"/>
+      <stop offset=".8" stop-color="var(--lower)"/><stop offset="1" stop-color="var(--horizon)"/>
+    </linearGradient>
+    <linearGradient id="snow" x2=".2" y2="1">
+      <stop stop-color="var(--ice)"/><stop offset="1" stop-color="var(--ridge)"/>
+    </linearGradient>
+    <linearGradient id="valley" x2="0" y2="1">
+      <stop stop-color="var(--ridge)"/><stop offset="1" stop-color="var(--mist)"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="var(--river)"/><stop offset="1" stop-color="var(--forest)"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".25" y2="1">
+      <stop stop-color="#446066"/><stop offset="1" stop-color="#10242a"/>
+    </linearGradient>
+    <linearGradient id="haze" x2="0" y2="1">
+      <stop stop-color="var(--mist)" stop-opacity="0"/><stop offset="1" stop-color="var(--mist)" stop-opacity=".85"/>
+    </linearGradient>
+    <filter id="paper-grain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <pattern id="paper" width="160" height="160" patternUnits="userSpaceOnUse">
+      <path filter="url(#paper-grain)" d="M0 0h160v160H0z"/>
+    </pattern>
+    <path id="fir" d="M0 0l-2 14-2-2 1 4-3 5 5-2-6 10 3-1-5 7 7-3-5 8-4 3 6-1-8 9 10-5-7 11-5 2 6 1-7 7 10-4 3-4-4 9-10 8 8-1-11 9 12-3-10 10 15-6 1 15h4l-1-14 16 4-9-9 12 4-9-8 5-1-9-7-4-9 10 8-2-5 6 1-10-10 7 1-10-12 8 3-8-11 6 2-6-10 3 1-5-9 4 2-4-9 1-2-2 1z"/>
+    <g id="grove">
+      {% for x in range(0, 100, 5) %}
+      <use href="#fir" transform="translate({{ x }} 0) scale(.{{ 12 + x*7%13 }} .{{ 31 + (x*x*7+x*3)%66 }}) translate(0 -89)"/>
+      {% endfor %}
+    </g>
+    <g id="car">
+      <!-- Wheel carriage, hanger and roof -->
+      <g fill="#0c2123">
+        <path d="M-25-15 29 9l-5 8-54-24z"/>
+        <circle cx="-18" cy="-13" r="5"/><circle cx="23" cy="5" r="5"/>
+        <path d="M-6 0H4L-6 18v34h-6V17zM-17 49h17v6h-17z"/>
+        <path d="m-65 62 23-10 80-1 20 9-15 5-93 2z"/>
+      </g>
+      <path d="M-66 66q0-5 7-5l97-3 17 2q6 1 7 8l2 48q0 11-10 17l-15 7-82 2q-12-1-15-10l-9-16z" fill="#9d3525"/>
+      <path d="M-66 65q0-4 7-4l97-3 3 72-3 10-82 2-13-10-10-17z" fill="#ef562f"/>
+      <path d="m36 58 22 3 3 4-21-1-106 5 1-5z" fill="#ffb16b"/>
+      <path d="m-65 70 104-5 22 2 2 44-23 6-105 2z" fill="#0b2327"/>
+      <path d="m-60 75 28-1v38l-30 1zm32-1 27-1v38l-27 1zM4 73l29-2 1 39-30 1zm40-2 13 1 2 34-15 3z" fill="url(#glass)"/>
+      <path d="m-60 75 28-1-28 25zm32-1 27-1-27 20zm32-1 29-2-29 17z" fill="#a9c5be" opacity=".36"/>
+      <path d="m45 71 12 1 1 18-13 12z" fill="#ffd7a3" opacity=".7"/>
+      <path d="m-55 134 94-2 20-8-5 9-16 9-82 2z" fill="#b63621"/>
+      <path d="m-47 143 84-2 14-6-7 7-12 4-75 1z" fill="#11272a"/>
+      <path d="m-18 130 6-8 4 5 4-5 6 8" stroke="#fff1cd" stroke-width="2.4" fill="none"/>
+      <path d="M-28 118v15m31-16v15" stroke="#982f1c" stroke-width="1.5"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h900v648H0z"/>
+  <g fill="#fffadc" class="night-sky">
+    {% for i in range(72) %}
+    <circle cx="{{ (i*251 + i*i*7)%900 }}" cy="{{ (i*i*113 + i*11)%370 }}" r=".{{ 4 + i%6 }}" opacity=".{{ 3 + i%7 }}"/>
+    {% endfor %}
+    <path d="m346 144 1 5 5 1-5 1-1 5-1-5-5-1 5-1zm366 62 1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/>
+  </g>
+  <circle cx="553" cy="302" r="77" fill="var(--disc)"/>
+  <g fill="var(--cloud)" opacity=".48">
+    <path d="M510 342h250l-59-5-15-4-36-2-22-5-21 2-13 6-40 1zM455 349l125-1-25-2-76 1zM50 326h167l-76-5-30-10-8 1-7 5-26 1zM720 283h180v-22l-59 7-10 4-41-1-25 7z"/>
+    <path d="M0 367h298l-32-3-91-2-22-8-71-1-16-9-27 1-20 7-19-2zm330-100h101l-34-4-7-4-31 4z"/>
+  </g>
+  <g class="day-sky" fill="none" stroke="#2e4a47" stroke-width="2.6" stroke-linecap="round">
+    <path d="M413 302q9 0 14 6 4-10 14-13m-4-14q9 0 12 5 4-7 11-8m-73 16q6-1 10 4 2-5 7-7"/>
+  </g>
+  <!-- Back range and the shaded side of the main ridge. -->
+  <path fill="var(--far)" d="M0 487 83 430 157 455 194 434 235 459 273 452 325 417 341 421 386 381 422 417 433 411 464 432 493 424 541 449 643 403 755 417 900 380V702H0Z"/>
+  <path fill="var(--ice)" opacity=".6" d="m386 381 36 36 11-6 31 21-33-13-12 8-6-12-9 1-10-16-13 8 3-14-31 23z"/>
+  <path fill="url(#valley)" d="M0 403 34 395 50 402 92 371 141 416 159 413 225 471 292 495 331 488 381 519 411 508 433 518 469 491 494 486 514 468 529 467 559 436 577 443 622 399 633 405 666 365 680 360 703 331 716 347 724 346 750 389 769 407 790 395 822 412 868 367 900 375V800H0Z"/>
+  <g fill="url(#snow)">
+    <path d="m703 331-23 29-14 5-33 40-11-6-45 44-18-7-30 31-15 1-20 18-25 5-36 27 67-22 23-15-11 18 42-29 10-17 13 4-5 12 20-14 21-4 32-32-7 18 35-33-3 28 12-17 7-41 6-12z"/>
+    <path d="m703 331 13 16 8-1 26 43 19 18-14-5-16-14-20-17-1-11-11-6zM790 395l-61 61 48-31-1 10 26-21 20-2z"/>
+    <path d="m92 371-42 31-16-7-34 8v22l36-20 7 12 14-5-16 24 33-27zm0 0 49 45 18-3 66 58-38-22-39-21-8 10-26-27 5 18z"/>
+  </g>
+  <g fill="var(--ice)" opacity=".72">
+    <path d="m696 382-19 63-17 4-41 54 62-51zm-50 67-24 8-50 52 47-34zm-88 31-77 57 45-22zm186-75-13 9 11 18 24 15zm119-28-70 78 35-25zM95 403l-37 55 31-27z"/>
+  </g>
+  <path fill="url(#haze)" d="M0 456h900v183H0z"/>
+  <path fill="var(--distant)" d="M0 437 35 445 88 471 131 478 169 510 206 514 234 538 269 536 293 554 358 565 394 582 433 585 484 615 572 606 646 570 727 494 778 472 812 439 862 429 900 448V775H0Z"/>
+  <path fill="url(#haze)" d="M0 492h900v212H0z"/>
+  <path fill="var(--hill)" d="M0 725V519L88 547 122 571 158 580 222 619 300 634 339 660 415 683 545 690 695 631 847 561 900 495V775Z"/>
+  <path fill="var(--forest)" d="M900 466 848 493 802 529 770 542 736 584 705 591 662 626 590 643 558 661 462 685 419 711 391 736H900Z"/>
+  <path fill="url(#water)" d="M0 705H900V1000H0Z"/>
+  <path fill="var(--ice)" opacity=".65" d="M322 707h275l-64 4-45 2-47 6 41 2 18 4-162 3 45-4-15-4 64-9zm84 42 150-3-91-2zm-6 18 100-2 32 2z"/>
+  <path fill="var(--forest)" d="M0 573 63 593 118 638 207 662 251 685 316 706 403 722 225 732 0 756Z"/>
+  <path fill="var(--woods)" d="M900 537 729 634 660 692 544 724 501 735 703 739 900 818Z"/>
+  <path fill="var(--woods)" d="M0 644 85 697 164 723 234 767 300 774 403 814 632 837 616 953H0Z"/>
+  <g fill="var(--woods)">
+    <use href="#grove" transform="translate(-8 650) skewY(29) scale(1.08 .62)"/>
+    <use href="#grove" transform="translate(95 708) skewY(25) scale(1.46 .36)"/>
+    <use href="#grove" transform="translate(236 768) skewY(16) scale(1.85 .25)"/>
+    <use href="#grove" transform="translate(518 739) skewY(-16) scale(1.6 .24)"/>
+    <use href="#grove" transform="translate(665 700) skewY(-33) scale(2.6 .56)"/>
+  </g>
+  <!-- Foreground pines framing the lake. -->
+  <g fill="var(--near)">
+    <path d="M0 685 82 791 157 824 231 875 347 893 409 911 488 896 598 825 718 785 816 729 900 640V1000H0Z"/>
+    <use href="#grove" transform="translate(0 719) skewY(38) scale(1.7 1.18)"/>
+    <use href="#grove" transform="translate(151 830) skewY(21) scale(2 .70)"/>
+    <use href="#grove" transform="translate(328 895) skewY(6) scale(2 .57)"/>
+    <use href="#grove" transform="translate(484 905) skewY(-27) scale(2 .86)"/>
+    <use href="#grove" transform="translate(670 813) skewY(-33) scale(2.5 1.47)"/>
+  </g>
+  <g fill="var(--front)">
+    <path d="M0 802 173 913 337 976 464 1000 612 959 771 851 900 735V1000H0Z"/>
+    {% for x,y,size in [(10,480,4.7),(68,592,3.8),(121,669,3.1),(162,736,2.4),(216,793,2.1),(263,853,1.8),(335,901,1.6),(479,944,1.25),(539,882,1.7),(595,813,2.1),(673,718,2.95),(748,622,3.5),(798,673,3.4),(848,473,5.1),(908,566,4)] %}
+    <use href="#fir" transform="translate({{ x }} {{ y }}) scale({{ size }})"/>
+    {% endfor %}
+  </g>
+  <g stroke="#0a2226" fill="none">
+    <path d="M-20 174Q452 402 925 532" stroke-width="3"/>
+    <path d="M-20 180Q452 406 925 535" stroke-width="1.5"/>
+    <path d="M-20 232Q452 440 925 549" stroke-width="1.6"/>
+  </g>
+  <use class="distant-car" href="#car" transform="translate(742 503) scale(.28)"/>
+  <use href="#car" transform="translate(268 305) scale(1.07)"/>
+  <path fill="url(#paper)" opacity=".2" d="M0 0h900v1000H0z"/>
+</svg>

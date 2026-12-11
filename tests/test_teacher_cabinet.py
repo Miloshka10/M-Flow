@@ -1438,6 +1438,13 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
             self.assertIn('/static/account-entry.css', page)
             self.assertIn('id="entry-heading"', page)
             self.assertIn('class="entry-graphic" aria-hidden="true"', page)
+            if path.endswith('/login'):
+                self.assertIn('/static/login.css', page)
+                self.assertIn('class="cableway"', page)
+                self.assertNotIn('pathLength="360"', page)
+            else:
+                self.assertNotIn('/static/login.css', page)
+                self.assertNotIn('class="cableway"', page)
             self.assertNotIn('/static/orb-entry.js', page)
             self.assertNotIn('/static/engine-login.js', page)
             self.assertNotIn('Школьная медиастудия', page)

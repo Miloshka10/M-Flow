@@ -205,6 +205,8 @@ def render_page(html, title=None):
                    if 'class="auth-page ' in html else '')
     if 'id="account-entry"' in html:
         auth_assets += '<link rel="stylesheet" href="/static/account-entry.css?v=1">'
+        if 'class="auth-page account-entry auth-mode-login"' in html:
+            auth_assets += '<link rel="stylesheet" href="/static/login.css?v=1">'
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
     dashboard_script = ('<script src="/static/dashboard.js?v=20261106-work" defer></script>'
                         if 'id="project-create"' in html and 'data-suite-dashboard' not in html else '')
@@ -1144,7 +1146,7 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
         auth_form = '<p class="auth-intro">Регистрация учителей пока закрыта. За доступом обратитесь к организатору M-Flow.</p>'
 
     roles = (
-        ('student', student_url, 'Я ученик', icon('folder')),
+        ('student', student_url, 'Я ученик', icon('groups' if is_login else 'folder')),
         ('teacher', teacher_url, 'Я учитель', icon('review')),
     )
     title = 'Вход в M-Flow' if is_login else 'Создать аккаунт'

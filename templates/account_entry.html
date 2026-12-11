@@ -13,6 +13,9 @@
       <p class="auth-footer">{{ switch_text }} <a href="{{ switch_url }}">{{ switch_label }}</a></p>
     </div>
     <div class="entry-graphic" aria-hidden="true">
+      {% if mode == 'login' %}
+      {% include 'login_landscape.svg' %}
+      {% else %}
       <svg viewBox="-300 -300 600 600" fill="none" stroke="currentColor" focusable="false">
         <g opacity=".55"><path d="M-300 0H300M0-300V300" stroke-dasharray="3 7"/><circle r="266"/><circle r="198"/></g>
         <path d="M-9 -280L0 -272L9 -280"/>
@@ -20,6 +23,7 @@
         <circle r="231" pathLength="360" stroke-width="5" stroke-dasharray="65 5 4 3 2 11"/>
         <circle r="219" pathLength="360" stroke-dasharray="100 20"/><path fill="currentColor" d="M-8 -270H8L0 -254Z"/>
       </svg>
+      {% endif %}
     </div>
   </main>
   {{ footer|safe }}
