@@ -11,19 +11,22 @@ from database import execute_schema
 from deadlines import format_timestamp
 
 MODEL_LOCK = BoundedSemaphore(1)
-STATUS = {'found': 'ИИ нашёл цитату', 'partial': 'ИИ нашёл часть доказательства', 'missing': 'Требует проверки'}
+STATUS = {'found': 'ИИ нашёл цитату', 'partial': 'ИИ нашёл часть доказательства',
+          'conflict': 'Возможное расхождение', 'missing': 'Требует проверки'}
 SCHEMA = {
     'type': 'object',
     'additionalProperties': False,
-    'required': ['summary', 'checks', 'suggestions'],
+    'required': ['summary', 'checks', 'suggestions', 'question'],
     'properties': {
         'summary': {'type': 'string'},
+        'question': {'type': 'string'},
         'suggestions': {'type': 'array', 'maxItems': 3, 'items': {'type': 'string'}},
         'checks': {'type': 'array', 'maxItems': 5, 'items': {
             'type': 'object', 'additionalProperties': False,
             'required': ['criterion', 'status', 'source', 'quote'],
             'properties': {'criterion': {'type': 'string'}, 'status': {'enum': list(STATUS)},
-                           'source': {'type': 'string'}, 'quote': {'type': 'string'}},
+                           'source': {'type': 'string'}, 'quote': {'type': 'string'},
+                           'other_source': {'type': 'string'}, 'other_quote': {'type': 'string'}},
         }},
     },
 }
@@ -40,6 +43,9 @@ SYSTEM_PROMPT = '''Помоги учителю разобрать сдачу. О
 Фраза «данные приложены» не подтверждает, что данные есть. Если данные приведены в файле, цитируй конкретные значения из файла.
 Для missing укажи пустые source и quote. Отсутствие подтверждения означает, что нужен просмотр оригинала.
 В suggestions предложи до трёх конкретных следующих действий для проверки или доработки.
+Если вывод расходится с исходными данными, пересчитай результат. Для conflict приведи две дословные цитаты:
+source и quote для вывода, other_source и other_quote для исходных данных. В summary кратко объясни расхождение.
+В question задай ученику один короткий вопрос о конкретном месте работы. Если уточнять нечего, верни пустую строку.
 Если источник обрезан, не делай вывод о содержимом всего файла.'''
 
 
@@ -146,6 +152,13 @@ def clip(value, length):
     return value.strip()[:length] if isinstance(value, str) else ''
 
 
+def verified_citation(source, quote):
+    if not (source and quote and quote in source['text']):
+        return None
+    return dict(quote=quote, label=source['label'], attachment=source.get('attachment'),
+                location=source.get('location', ''), page=source.get('page'))
+
+
 def normalize_report(payload, sources, *, stage_criteria=()):
     if not isinstance(payload, dict) or any(not isinstance(payload.get(key), list) for key in ('checks', 'suggestions')):
         raise AnalysisUnavailable('Модель вернула неполный разбор. Повторите запрос.')
@@ -160,12 +173,17 @@ def normalize_report(payload, sources, *, stage_criteria=()):
         source = source_map.get(clip(row.get('source'), 40))
         if not label or status not in STATUS:
             continue
-        if status == 'missing' or not (source and quote and quote in source['text']):
-            status, quote, source = 'missing', '', None
-        checks.append(dict(criterion=label, status=status, quote=quote,
-                           location=source.get('location', '') if source else '',
-                           page=source.get('page') if source else None,
-                           label=source['label'] if source else '', attachment=source.get('attachment') if source else None))
+        citation = verified_citation(source, quote)
+        other = None
+        if status == 'conflict':
+            other = verified_citation(source_map.get(clip(row.get('other_source'), 40)),
+                                      clip(row.get('other_quote'), 240))
+            if not other or other == citation:
+                status = 'missing'
+        if status == 'missing' or not citation:
+            status, other = 'missing', None
+            citation = dict(quote='', location='', page=None, label='', attachment=None)
+        checks.append(dict(criterion=label, status=status, **citation, **({'other': other} if other else {})))
     summary = clip(payload.get('summary'), 650)
     suggestions = [item for value in payload['suggestions'][:3] if (item := clip(value, 360))]
     if not summary or not checks:
@@ -180,7 +198,7 @@ def normalize_report(payload, sources, *, stage_criteria=()):
                 aligned.append(dict(criterion=title, status='missing', quote='', location='',
                                     page=None, label='', attachment=None))
         checks = aligned
-    return dict(summary=summary, checks=checks, suggestions=suggestions)
+    return dict(summary=summary, checks=checks, suggestions=suggestions, question=clip(payload.get('question'), 280))
 
 
 def analyze(model, submission, attachment_inputs, stage, instructions, terms, *, stage_criteria=()):
@@ -253,41 +271,55 @@ def analyze(model, submission, attachment_inputs, stage, instructions, terms, *,
             connection.close()
         MODEL_LOCK.release()
     states = {check['status'] for check in report['checks']}
-    if states == {'found'} and not limited:
+    if 'conflict' in states:
+        next_step = 'Сверьте обе цитаты и расчёт перед решением по этапу.'
+    elif states == {'found'} and not limited:
         next_step = 'Рассмотрите принятие этапа после сверки цитат с работой.'
     elif states & {'found', 'partial'} and not limited:
         next_step = 'Проверьте отмеченные требования и уточните, нужна ли доработка.'
     else:
         next_step = 'Сначала откройте оригиналы и проверьте требования с недостаточным подтверждением.'
-    return dict(report, files=files, recommendation=next_step)
+    return dict(report, files=files, limited=limited, recommendation=next_step)
+
+
+def render_citation(project_id, item):
+    source = escape(item['label'])
+    if item['attachment']:
+        url = f'/project/{project_id}/attachments/{item["attachment"]}'
+        source = f'<a href="{url}">{source}</a>'
+        if item.get('page'):
+            source += f' · <a href="{url}/preview?page={int(item["page"])}">{escape(item["location"])}</a>'
+        elif item.get('location'):
+            source += ' · ' + escape(item['location'])
+    return f'<blockquote>{escape(item["quote"])}</blockquote><p class="t-muted">Источник · {source}</p>'
 
 
 def render_report(project_id, report, *, editable_comment=False):
     checks = []
     for item in report['checks']:
-        citation = ''
-        if item['quote']:
-            source = escape(item['label'])
-            if item['attachment']:
-                source = f'<a href="/project/{project_id}/attachments/{item["attachment"]}">{source}</a>'
-                if item.get('page'):
-                    source += (f' · <a href="/project/{project_id}/attachments/{item["attachment"]}'
-                               f'/preview?page={int(item["page"])}">{escape(item["location"])}</a>')
-                elif item.get('location'):
-                    source += ' · ' + escape(item['location'])
-            citation = f'<blockquote>{escape(item["quote"])}</blockquote><p class="t-muted">Источник · {source}</p>'
+        citation = render_citation(project_id, item) if item['quote'] else ''
+        if item.get('other'):
+            citation += render_citation(project_id, item['other'])
         checks.append(f'<li><strong>{escape(item["criterion"])}</strong> · {STATUS[item["status"]]}{citation}</li>')
     action = (' <button type="button" class="secondary" data-use-suggestion hidden '
               'aria-controls="review-comment">В комментарий</button>' if editable_comment else '')
     suggestions = ''.join(f'<li><span data-suggestion-text>{escape(item)}</span>{action}</li>'
                           for item in report['suggestions'])
+    question = report.get('question')
+    question_html = (f'<h4>Вопрос ученику</h4><ul><li><span data-suggestion-text>{escape(question)}</span>'
+                     f'{action}</li></ul>' if question else '')
     feedback = ('<p role="status" data-suggestion-status></p>'
                 '<script defer src="/static/review-suggestion.js"></script>'
-                if editable_comment and suggestions else '')
+                if editable_comment and (suggestions or question) else '')
     files = ''.join(f'<li><a href="/project/{project_id}/attachments/{item["id"]}">{escape(item["name"])}</a>'
                     f' · {escape(item["coverage"])}</li>' for item in report['files'])
+    limited = report.get('limited', any(item['coverage'] != FULL_TEXT for item in report['files']))
+    coverage_note = '<p><strong>Материалы прочитаны частично.</strong> Сверьте вывод с оригиналами.</p>' if limited else ''
     return (f'<p class="t-muted">{escape(report["model"])} · {format_timestamp(report["created_at"])}</p>'
+            f'{coverage_note}'
             f'<p>{escape(report["summary"])}</p><p><strong>Рекомендация</strong> · {escape(report["recommendation"])}</p>'
             f'<details open><summary>Критерии и цитаты</summary><ul>{"".join(checks)}</ul></details>'
-            + (f'<h4>Что сделать дальше</h4><ol>{suggestions}</ol>{feedback}' if suggestions else '')
+            + question_html
+            + (f'<h4>Что сделать дальше</h4><ol>{suggestions}</ol>' if suggestions else '')
+            + feedback
             + (f'<details open><summary>Что удалось прочитать</summary><ul>{files}</ul></details>' if files else ''))
