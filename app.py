@@ -206,7 +206,8 @@ def render_page(html, title=None):
     if 'id="account-entry"' in html:
         auth_assets += '<link rel="stylesheet" href="/static/account-entry.css?v=1">'
         if 'class="auth-page account-entry auth-mode-login"' in html:
-            auth_assets += '<link rel="stylesheet" href="/static/login.css?v=1">'
+            auth_assets += ('<link rel="stylesheet" href="/static/login.css?v=2">'
+                            '<script defer src="/static/login-scene.js?v=1"></script>')
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
     dashboard_script = ('<script src="/static/dashboard.js?v=20261106-work" defer></script>'
                         if 'id="project-create"' in html and 'data-suite-dashboard' not in html else '')

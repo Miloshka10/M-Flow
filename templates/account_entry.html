@@ -1,5 +1,13 @@
 <div class="auth-page account-entry auth-mode-{{ mode }}" id="account-entry">
   {{ header|safe }}
+  {% if mode == 'login' %}
+  <button type="button" class="scene-toggle" hidden aria-label="Приостановить анимацию">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+      <path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/>
+      <path class="play" d="M6 3.8v16.4L20 12z"/>
+    </svg>
+  </button>
+  {% endif %}
   <main class="entry-card" id="main-content" tabindex="-1" aria-labelledby="entry-heading">
     <div class="entry-form">
       <h1 id="entry-heading">{{ title }}</h1>

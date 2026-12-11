@@ -39,6 +39,8 @@ html[data-theme="light"] .cableway {
 }
 html[data-theme="dark"] .day-sky,
 html[data-theme="light"] .night-sky { display: none; }
+.cableway .glint { transform-box: fill-box; transform-origin: center; }
+.cableway .day-sky path { transform-box: fill-box; transform-origin: bottom; }
 html body.mf-v2 #account-entry.auth-mode-login {
   --art-width: 53%;
   --edge: clamp(24px, 4vw, 72px);
@@ -74,26 +76,38 @@ html[data-theme="light"] body.mf-v2 #account-entry.auth-mode-login {
   padding: clamp(16px, 3.5vh, 36px) var(--edge);
 }
 #account-entry.auth-mode-login .brand {
-  color: #fffdf4;
+  color: var(--ink);
   font-size: 26px;
   line-height: 1;
   text-shadow: none;
 }
 #account-entry.auth-mode-login .ui-brand-dot { color: #ff8757; }
 html[data-theme="light"] #account-entry.auth-mode-login .brand { color: #0c2628; }
-#account-entry.auth-mode-login .theme-toggle {
+#account-entry.auth-mode-login :is(.theme-toggle,.scene-toggle) {
   border-radius: 50%;
-  color: var(--quiet);
-  background: transparent;
-  border: 1px solid var(--line);
+  color: #fff;
+  background: #102323ab;
+  border: 1px solid #ffffff52;
+  flex: 0 0 44px;
   width: 44px;
   height: 44px;
+  padding: 0;
+  margin: 0;
 }
-#account-entry.auth-mode-login .theme-toggle:hover { color: var(--ink); background: var(--field); }
+#account-entry.auth-mode-login .scene-toggle {
+  position: absolute;
+  z-index: 2;
+  top: clamp(16px, 3.5vh, 36px);
+  right: calc(var(--edge) + 52px);
+}
+#account-entry.auth-mode-login .scene-toggle:not([hidden]) { display: grid; place-items: center; }
+#account-entry.auth-mode-login .scene-toggle svg { width: 18px; height: 18px; }
+.scene-toggle:not(.paused) .play, .scene-toggle.paused .pause { display: none; }
+#account-entry.auth-mode-login :is(.theme-toggle,.scene-toggle):hover { background: #102323eb; }
 #account-entry.auth-mode-login :is(.entry-card,.auth-page-footer) {
   display: block;
   width: calc(100% - var(--art-width));
-  justify-self: end;
+  justify-self: start;
   min-width: 0;
   border: 0;
   border-radius: 0;
@@ -104,7 +118,7 @@ html[data-theme="light"] #account-entry.auth-mode-login .brand { color: #0c2628;
 #account-entry.auth-mode-login .entry-graphic {
   display: block;
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0 0 0 auto;
   width: var(--art-width);
   border: 0;
   background: #193438;
@@ -240,7 +254,10 @@ html[data-theme="light"] #account-entry.auth-mode-login .brand { color: #0c2628;
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-#account-entry.auth-mode-login .brand:focus-visible { outline-color: white; }
+#account-entry.auth-mode-login :is(.theme-toggle,.scene-toggle):focus-visible {
+  outline-color: white;
+  box-shadow: 0 0 0 5px #102323;
+}
 @media (max-width: 980px) {
   html body.mf-v2 #account-entry.auth-mode-login { --art-width: 45%; }
 }
@@ -261,12 +278,8 @@ html[data-theme="light"] #account-entry.auth-mode-login .brand { color: #0c2628;
     top: min(-7vw, calc(100% - 55vw));
   }
   #account-entry.auth-mode-login .access-topbar { align-self: start; padding: 10px var(--edge); }
-  #account-entry.auth-mode-login .brand { font-size: 22px; }
-  #account-entry.auth-mode-login .theme-toggle {
-    color: #fff;
-    background: #102323ab;
-    border-color: #ffffff52;
-  }
+  #account-entry.auth-mode-login .brand { font-size: 22px; color: #fffdf4; }
+  #account-entry.auth-mode-login .scene-toggle { top: 10px; }
   #account-entry.auth-mode-login .entry-form { padding: clamp(24px,4svh,36px) 0 0; }
   #account-entry.auth-mode-login h1 { font-size: 32px; margin-bottom: 16px; }
   #account-entry.auth-mode-login .entry-roles { margin-bottom: 20px; gap: 12px; }
@@ -286,7 +299,7 @@ html[data-theme="light"] #account-entry.auth-mode-login .brand { color: #0c2628;
 }
 @media (max-height: 480px) {
   html body.mf-v2 #account-entry.auth-mode-login { --art-width: 0%; grid-template-rows: auto 1fr auto; }
-  #account-entry.auth-mode-login :is(.entry-graphic,.brand) { display: none; }
+  #account-entry.auth-mode-login :is(.entry-graphic,.brand,.scene-toggle:not([hidden])) { display: none; }
   #account-entry.auth-mode-login .access-topbar {
     position: absolute;
     top: 4px;

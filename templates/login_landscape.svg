@@ -62,12 +62,14 @@
     <path d="m346 144 1 5 5 1-5 1-1 5-1-5-5-1 5-1zm366 62 1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/>
   </g>
   <circle cx="553" cy="302" r="77" fill="var(--disc)"/>
-  <g fill="var(--cloud)" opacity=".48">
-    <path d="M510 342h250l-59-5-15-4-36-2-22-5-21 2-13 6-40 1zM455 349l125-1-25-2-76 1zM50 326h167l-76-5-30-10-8 1-7 5-26 1zM720 283h180v-22l-59 7-10 4-41-1-25 7z"/>
-    <path d="M0 367h298l-32-3-91-2-22-8-71-1-16-9-27 1-20 7-19-2zm330-100h101l-34-4-7-4-31 4z"/>
+  <g class="clouds" fill="var(--cloud)" opacity=".48">
+    <path d="M510 342h250l-59-5-15-4-36-2-22-5-21 2-13 6-40 1zM455 349l125-1-25-2-76 1zM50 326h167l-76-5-30-10-8 1-7 5-26 1zM720 283h300v-22h-120l-59 7-10 4-41-1-25 7z"/>
+    <path d="M-120 367h418l-32-3-91-2-22-8-71-1-16-9-27 1-20 7-139-2zm450-100h101l-34-4-7-4-31 4z"/>
   </g>
   <g class="day-sky" fill="none" stroke="#2e4a47" stroke-width="2.6" stroke-linecap="round">
-    <path d="M413 302q9 0 14 6 4-10 14-13m-4-14q9 0 12 5 4-7 11-8m-73 16q6-1 10 4 2-5 7-7"/>
+    <path d="M413 302q9 0 14 6 4-10 14-13"/>
+    <path d="M437 281q9 0 12 5 4-7 11-8"/>
+    <path d="M387 294q6-1 10 4 2-5 7-7"/>
   </g>
   <!-- Back range and the shaded side of the main ridge. -->
   <path fill="var(--far)" d="M0 487 83 430 157 455 194 434 235 459 273 452 325 417 341 421 386 381 422 417 433 411 464 432 493 424 541 449 643 403 755 417 900 380V702H0Z"/>
@@ -87,7 +89,13 @@
   <path fill="var(--hill)" d="M0 725V519L88 547 122 571 158 580 222 619 300 634 339 660 415 683 545 690 695 631 847 561 900 495V775Z"/>
   <path fill="var(--forest)" d="M900 466 848 493 802 529 770 542 736 584 705 591 662 626 590 643 558 661 462 685 419 711 391 736H900Z"/>
   <path fill="url(#water)" d="M0 705H900V1000H0Z"/>
-  <path fill="var(--ice)" opacity=".65" d="M322 707h275l-64 4-45 2-47 6 41 2 18 4-162 3 45-4-15-4 64-9zm84 42 150-3-91-2zm-6 18 100-2 32 2z"/>
+  <g fill="var(--ice)" opacity=".65">
+    <path d="M322 707h275l-64 4-45 2-47 6 41 2 18 4-162 3 45-4-15-4 64-9z"/>
+    <path class="glint" d="M406 749l150-3-91-2z"/>
+    <path class="glint" d="M372 758l72-2 21 2z"/>
+    <path class="glint" d="M400 767l100-2 32 2z"/>
+    <path class="glint" d="M435 781l40-2 61 2z"/>
+  </g>
   <path fill="var(--forest)" d="M0 573 63 593 118 638 207 662 251 685 316 706 403 722 225 732 0 756Z"/>
   <path fill="var(--woods)" d="M900 537 729 634 660 692 544 724 501 735 703 739 900 818Z"/>
   <path fill="var(--woods)" d="M0 644 85 697 164 723 234 767 300 774 403 814 632 837 616 953H0Z"/>
@@ -113,12 +121,14 @@
     <use href="#fir" transform="translate({{ x }} {{ y }}) scale({{ size }})"/>
     {% endfor %}
   </g>
-  <g stroke="#0a2226" fill="none">
-    <path d="M-20 174Q452 402 925 532" stroke-width="3"/>
-    <path d="M-20 180Q452 406 925 535" stroke-width="1.5"/>
-    <path d="M-20 232Q452 440 925 549" stroke-width="1.6"/>
-  </g>
+  <!-- The tracks extend beyond the crop so cars enter and leave at full speed. -->
+  <path id="return-line" d="M-210 144Q450 463 1110 589" stroke="#0a2226" fill="none" stroke-width="1.6"/>
   <use class="distant-car" href="#car" transform="translate(742 503) scale(.28)"/>
-  <use href="#car" transform="translate(268 305) scale(1.07)"/>
+  <g stroke="#0a2226" fill="none">
+    <path id="haul-line" d="M-210 78Q495 449 1200 599" stroke-width="3"/>
+    <path d="M-210 85Q495 454 1200 602" stroke-width="1.5"/>
+  </g>
+  <use class="near-car" href="#car" transform="translate(268 305) scale(1.07)"/>
+  <use class="near-car" href="#car" transform="translate(-210 78)"/>
   <path fill="url(#paper)" opacity=".2" d="M0 0h900v1000H0z"/>
 </svg>
