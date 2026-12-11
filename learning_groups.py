@@ -331,9 +331,9 @@ def render_groups(groups, user, token, preview=None, form_open=False, archived=0
             <input type="hidden" name="action" value="preview"><label>Код группы от учителя<input name="code" autocomplete="off" maxlength="32" required></label><button data-ui-icon="review">Проверить код группы</button></form></details>'''
     active_current = ' aria-current="page"' if not archived else ''
     archive_current = ' aria-current="page"' if archived else ''
-    student_work = '<a href="/groups/assignments">Мои задания</a>' if user['role'] == 'student' else ''
-    body += (f'<nav class="group-actions group-sections" aria-label="Учебные группы"><a href="/groups"{active_current}>Действующие группы</a>'
-             f'<a href="/groups?archive=1"{archive_current}>Архив групп</a>{student_work}</nav>')
+    student_work = f'<a href="/groups/assignments">{icon("tasks")}Мои задания</a>' if user['role'] == 'student' else ''
+    body += (f'<nav class="group-actions group-sections" aria-label="Учебные группы"><a href="/groups"{active_current}>{icon("groups")}Действующие группы</a>'
+             f'<a href="/groups?archive=1"{archive_current}>{icon("archive")}Архив групп</a>{student_work}</nav>')
     body += form
     if preview:
         group, code = preview

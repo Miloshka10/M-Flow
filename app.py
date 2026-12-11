@@ -232,10 +232,12 @@ def render_page(html, title=None):
         '<link rel="stylesheet" href="/static/graphics.css?v=20261015">'
         + workspace_styles +
         '<link rel="stylesheet" href="/static/navigation.css?v=20261123-classroom">'
-        f'<link rel="stylesheet" href="/static/icon-symbols.css?v={APPEARANCE_VERSION}">'
+        '<link rel="stylesheet" href="/static/icon-symbols.css?v=20261211">'
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
         '<link rel="stylesheet" href="/static/interface.css?v=20261210-rubric">'
-        + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">' if authenticated else '')
+        + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">'
+           '<link rel="stylesheet" href="/static/flow.css?v=2">' if authenticated else '')
+        + ('<script defer src="/static/flow.js?v=1"></script>' if 'class="flow-art"' in html else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
             + f'<a class="skip-link" href="#{skip_target}">К содержимому</a>' + html
@@ -1517,7 +1519,7 @@ def index():
     messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(message)}</div>'
                        for category, message in get_flashed_messages(with_categories=True))
     return render_page(PAGE_STYLE + '<link rel="stylesheet" href="/static/student-results.css?v=20261015">'
-                       + '<link rel="stylesheet" href="/static/student-home.css?v=20261209">'
+                       + '<link rel="stylesheet" href="/static/student-home.css?v=20261211">'
                        + '<link rel="stylesheet" href="/static/project-list.css?v=1">'
                        + student_dashboard(projects, csrf_token(), header, messages, results, focus,
                                            any(key.startswith("result_") for key in request.args), groups=groups,
@@ -4014,6 +4016,7 @@ def teacher_cabinet():
             {render_header(user)}
             <main>
                 <section class="teacher-hero workspace-hero">
+                    <canvas class="flow-art" aria-hidden="true"></canvas>
                     <h1>Кабинет учителя</h1>
                     {('<a class="btn" href="/teacher/review">' + icon('review') + ' Проверить работы</a>') if review_count else ''}
                     <a class="{'action-link' if review_count else 'btn'}" href="/supervision">{icon('link')} Подключить проект</a>

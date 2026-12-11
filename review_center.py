@@ -300,8 +300,10 @@ def render_center(projects, result, selected, record, context, params, token, co
     else:
         back_href, back_label, caption = '/teacher', 'В кабинет', ''
     stats = ''
-    for kind, number, label in (('all', sum(counts.values()), 'Все'), ('stage', counts['stage'], 'Этапы'), ('defense', counts['defense'], 'Видеозащиты')):
-        stats += f'<a class="rc-stat" href="{escape(center_url(dict(scope, kind=kind)), quote=True)}" {("aria-current=\"true\"" if params["kind"] == kind else "")}>{label} <strong>{number}</strong></a>'
+    for kind, number, label, symbol in (('all', sum(counts.values()), 'Все', 'review'),
+                                        ('stage', counts['stage'], 'Этапы', 'stages'),
+                                        ('defense', counts['defense'], 'Видеозащиты', 'video')):
+        stats += f'<a class="rc-stat" href="{escape(center_url(dict(scope, kind=kind)), quote=True)}" {("aria-current=\"true\"" if params["kind"] == kind else "")}>{icon(symbol)}{label} <strong>{number}</strong></a>'
     options = lambda items, value: ''.join(f'<option value="{escape(str(k), quote=True)}" {("selected" if str(k) == str(value) else "")}>{escape(v)}</option>' for k, v in items)
     project_options = options([('', 'Все проекты')] + [(p['id'], p['name']) for p in projects], params.get('project', ''))
     filtered = bool(params['q'] or params.get('project') or params['sort'] != 'oldest')
