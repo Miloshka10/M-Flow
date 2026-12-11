@@ -1489,11 +1489,14 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         conn.close()
         self.assertEqual(self.post('/project/1/status', json={'task_id': 1, 'status': 'invalid'}).status_code, 400)
 
-    def test_mobile_tables_include_field_labels(self):
+    def test_mobile_assessment_and_cabinet_include_field_labels(self):
         self.sign_in(1)
         assessment = self.client.get('/project/1/assessment').text
-        for label in ('Критерий', 'Максимум', 'Баллы'):
-            self.assertIn(f'data-label="{label}"', assessment)
+        from grading import CRITERIA
+        for key, label, maximum in CRITERIA:
+            self.assertIn(f'<span>{key}. {label}</span>', assessment)
+            self.assertIn(f'<select name="criterion_{key}" aria-label="{label}, баллы из {maximum}">', assessment)
+            self.assertIn(f'<small>из {maximum}</small>', assessment)
         cabinet = self.client.get('/teacher').text
         for label in ('Ученик', 'Прогресс', 'Выполнено', 'Просрочено'):
             self.assertIn(f'data-label="{label}"', cabinet)

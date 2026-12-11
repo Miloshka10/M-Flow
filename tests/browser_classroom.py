@@ -170,6 +170,15 @@ def exercise(browser, base):
     assert urlsplit(student.url).path == editor_path
     student.get_by_label('Файлы для сдачи').set_input_files(
         [{'name': 'measurements.txt', 'mimeType': 'text/plain', 'buffer': b'Measurement v1'}, rich_test_uploads()[0]])
+    evidence_file = student.get_by_label('Файл для критерия')
+    evidence_file.select_option(label='report.pdf')
+    student.get_by_role('button', name='Убрать measurements.txt').click()
+    expect(evidence_file).to_have_value('1')
+    expect(evidence_file.locator('option:checked')).to_have_text('report.pdf')
+    with student.expect_file_chooser() as picker:
+        student.get_by_role('button', name='Добавить ещё').click()
+    picker.value.set_files({'name': 'measurements.txt', 'mimeType': 'text/plain', 'buffer': b'Measurement v1'})
+    expect(evidence_file.locator('option:checked')).to_have_text('report.pdf')
     evidence_note.fill('Пока есть один замер.')
     student.get_by_label('Файл для критерия').select_option(label='measurements.txt')
     submit_stage(student, 'Первый результат замеров')
@@ -319,6 +328,12 @@ def exercise(browser, base):
         teacher.get_by_role('button', name='Принять этап').click()
 
     student.goto(base + project_path + '/passport')
+    sections = student.get_by_role('button', name='Разделы проекта')
+    expect(sections).to_have_attribute('aria-expanded', 'false')
+    sections.click()
+    expect(student.get_by_role('navigation', name='Разделы проекта')).to_be_visible()
+    sections.click()
+    expect(student.get_by_role('navigation', name='Разделы проекта')).to_be_hidden()
     expect(student.get_by_role('link', name='Открыть презентацию')).to_have_attribute('href', 'https://example.com/slides')
     student.get_by_role('button', name='Сохранить версию для защиты').click()
     expect(student.locator('.passport-cover').get_by_text('Версия 2', exact=False)).to_be_visible()
@@ -342,8 +357,15 @@ def exercise(browser, base):
     teacher.get_by_role('link', name='Выставить оценку').click()
     teacher.get_by_label('ФИО ученика').fill('Тестовый ученик')
     from grading import CRITERIA
+    teacher.locator('select[name="criterion_1"]').select_option('0')
+    teacher.get_by_role('button', name='Опубликовать оценку').click()
+    expect(teacher.locator('select[name="criterion_2"]')).to_be_focused()
+    expect(teacher.locator('#assessment-total')).to_have_text('Итого: 0 / 45')
+    expect(teacher.locator('#assessment-form progress')).to_have_attribute('value', '1')
     for key, _, maximum in CRITERIA:
         teacher.locator(f'select[name="criterion_{key}"]').select_option(str(maximum))
+    expect(teacher.locator('#assessment-total')).to_have_text('Итого: 45 / 45 · Оценка: 5')
+    expect(teacher.get_by_role('button', name='К пропуску')).to_have_count(0)
     teacher.get_by_role('button', name='Опубликовать оценку').click()
     expect(teacher.get_by_text('Оценка опубликована.', exact=True)).to_be_visible()
     teacher.get_by_role('link', name='К заданию').click()

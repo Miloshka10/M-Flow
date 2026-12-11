@@ -3,8 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
   'use strict';
   for (const upload of document.querySelectorAll('input[name="attachments"][data-file-count]')) {
     const message = upload.form.querySelector('.attachment-error');
-    upload.form.addEventListener('submit', event => {
-      if (event.submitter?.value !== 'submit') return;
+    function validate() {
       const files = [...upload.files];
       const oversized = files.find(file => file.size > Number(upload.dataset.fileLimit));
       const empty = files.find(file => file.size === 0);
@@ -15,32 +14,100 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (files.reduce((size, file) => size + file.size, 0) > Number(upload.dataset.totalLimit)) {
         error = 'Суммарный размер файлов превышает 6 МБ. Уменьшите вложения.';
       }
-      if (!error) return;
-      event.preventDefault();
-      message.hidden = false;
+      const names = files.map(file => file.name.trim().normalize('NFC').toLowerCase());
+      if (!error && new Set(names).size !== files.length) error = 'Имена вложений в одной сдаче должны различаться.';
+      message.hidden = !error;
       message.textContent = error;
+      return !error;
+    }
+
+    upload.form.addEventListener('submit', event => {
+      if (event.submitter?.value !== 'submit' || validate()) return;
+      event.preventDefault();
       upload.focus();
     });
-    upload.addEventListener('change', () => {
-      message.hidden = true;
-      message.textContent = '';
-    });
+
     const criteria = [...upload.form.querySelectorAll('[data-criterion-upload]')];
-    if (!criteria.length) continue;
-    const syncFiles = () => {
+    const panel = document.createElement('div');
+    panel.className = 'stage-files';
+    upload.closest('label').after(panel);
+    const editable = typeof DataTransfer === 'function' && 'items' in DataTransfer.prototype
+      && Boolean(Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files')?.set);
+
+    // The server identifies evidence by its position in the submitted file list.
+    function replaceFiles(files, removedIndex = -1) {
+      const transfer = new DataTransfer();
+      for (const file of files) transfer.items.add(file);
+      upload.files = transfer.files;
+      if (removedIndex >= 0) {
+        for (const select of criteria) {
+          const index = Number(select.value) - 1;
+          if (index === removedIndex) select.value = '';
+          if (index > removedIndex) select.value = String(index);
+        }
+      }
+      renderFiles();
+      validate();
+      upload.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+
+    function fileButton(text, click) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent = text;
+      button.addEventListener('click', click);
+      return button;
+    }
+
+    function renderFiles() {
+      const files = [...upload.files];
+      panel.replaceChildren();
       for (const select of criteria) {
         const prior = select.value;
         while (select.options.length > 1) select.remove(1);
-        [...upload.files].filter(file => file.name).forEach((file, index) => {
-          select.add(new Option(file.name, String(index + 1)));
-        });
-        select.value = [...select.options].some(option => option.value === prior) ? prior : '';
+        files.forEach((file, index) => select.add(new Option(file.name, String(index + 1))));
+        select.value = Number(prior) <= files.length ? prior : '';
       }
-    };
+      if (!files.length) return;
+      const summary = document.createElement('strong');
+      const size = files.reduce((total, file) => total + file.size, 0);
+      summary.textContent = `Файлы · ${files.length} из ${upload.dataset.fileCount} · ${Math.ceil(size / 1024)} КБ`;
+      panel.append(summary);
+      files.forEach((file, index) => {
+        const item = document.createElement('div');
+        const name = document.createElement('span');
+        name.textContent = file.name;
+        item.append(name);
+        if (editable) {
+          const remove = fileButton('Убрать', () => {
+            replaceFiles(files.filter((_, position) => position !== index), index);
+            (panel.querySelectorAll('div button')[index] || upload).focus();
+          });
+          remove.setAttribute('aria-label', 'Убрать ' + file.name);
+          item.append(remove);
+        }
+        panel.append(item);
+      });
+      if (editable && files.length < Number(upload.dataset.fileCount)) {
+        panel.append(fileButton('Добавить ещё', () => {
+          const picker = document.createElement('input');
+          picker.type = 'file';
+          picker.multiple = true;
+          picker.addEventListener('change', () => {
+            if (picker.files.length) replaceFiles([...files, ...picker.files]);
+          });
+          picker.click();
+        }));
+      }
+    }
+
     upload.addEventListener('change', () => {
       for (const select of criteria) select.value = '';
-      syncFiles();
+      renderFiles();
+      validate();
     });
-    syncFiles();
+    window.addEventListener('pageshow', renderFiles);
+    renderFiles();
   }
 });

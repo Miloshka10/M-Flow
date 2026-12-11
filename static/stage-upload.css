@@ -1,0 +1,28 @@
+.stage-files:not(:empty) {
+  display:grid;
+  min-width:0;
+  gap:6px;
+  padding:12px 14px;
+  margin:8px 0;
+  border:1px solid var(--mf-line, currentColor);
+  border-radius:10px;
+}
+.stage-files > div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  border-top:1px solid var(--mf-line, currentColor);
+  padding-top:5px;
+}
+.stage-files span, .attachment-error { overflow-wrap:anywhere; min-width:0; }
+.stage-files strong { font-size:14px; }
+form .stage-files button.secondary {
+  flex:none;
+  width:auto;
+  min-height:44px;
+  justify-self:start;
+  padding:6px 12px;
+  margin:0;
+  font-size:13px;
+}
