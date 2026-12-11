@@ -44,6 +44,8 @@ def document(title, body):
             f'<title>{escape(title)} — M-Flow</title>{appearance_assets()}'
             f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}-desk2">'
             '<link rel="stylesheet" href="/static/project-list.css?v=1">'
+            '<link rel="stylesheet" href="/static/flow.css?v=1">'
+            '<script defer src="/static/flow.js?v=1"></script>'
             '<script defer src="/static/form-guard.js?v=20261209-drafts"></script>'
             f'{upload_script}'
             f'<script type="module" src="/static/linear-ui.js?v={SCRIPT_VERSION}"></script></head>'
@@ -174,7 +176,7 @@ def project_page(user, projects, project, stages, tasks, history, members, token
                      '</select></label>') if student else ''
     people = ''.join(f'<p>{escape(m["username"])}<small>{"Учитель" if m["role"] == "teacher" else "Ученик"}</small></p>' for m in members)
     accepted = sum(s['state'] == 'done' for s in stages)
-    desk_heading = (f'<header class="studio-heading"><div><p>{icon("folder")} Рабочее место</p>'
+    desk_heading = (f'<header class="studio-heading"><canvas class="flow-art" aria-hidden="true" data-accepted="{accepted}"></canvas><div><p>{icon("folder")} Рабочее место</p>'
                     f'<h1>{escape(name)}</h1></div><div class="studio-progress"><span>Принято этапов <b>{accepted} / 5</b></span>'
                     + ''.join(f'<i class="{"complete" if step["state"] == "done" else ""}"></i>' for step in stages)
                     + '</div></header>') if student else ''

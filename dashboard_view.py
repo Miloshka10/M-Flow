@@ -95,13 +95,12 @@ def render_project_finish(focus, base):
             <a class="action-link" href="{base}/stages#stage-5-result">Итоговая работа</a>
             <a class="action-link" href="{base}/defense">Видеозащита</a>
         </nav>
-        {render_project_path(focus['stages'], None)}
+        {render_project_path(focus['stages'], None, focus['project']['id'])}
         </section>'''
 
 
-def render_project_path(stages, current):
+def render_project_path(stages, current, project_id):
     steps = []
-    ticks, segments = [], []
     for stage, name in zip(stages, SHORT_NAMES):
         active = current is not None and stage['number'] == current['number']
         if stage['state'] == 'done':
@@ -116,17 +115,14 @@ def render_project_path(stages, current):
             tone, label = 'work', 'В работе' if stage['state'] == 'progress' else 'Можно начать'
         marker = icon('check') if tone == 'accepted' else stage['number']
         aria = ' aria-current="step"' if active else ''
-        angle = (stage['number'] - 3) * 28
-        ticks.append(f'<path class="dial-{tone}" transform="rotate({angle} 60 59)" d="M60 6v10"/>')
-        segments.append(f'<i class="dial-{tone}"></i>')
+        heading = escape(name)
+        if tone != 'locked':
+            heading = f'<a href="/next/project/{project_id}?stage={stage["number"]}"><span>{heading}</span></a>'
         steps.append(f'''<li class="student-path-step {tone}"{aria}>
             <span class="student-path-marker" aria-hidden="true">{marker}</span>
-            <strong>{escape(name)}</strong><small>{label}</small></li>''')
+            <strong>{heading}</strong><small>{label}</small></li>''')
     return f'''<section class="student-home-path" aria-labelledby="student-path-title">
-        <div class="student-path-heading"><h3 id="student-path-title">Путь проекта</h3>
-        <svg class="student-path-dial" aria-hidden="true" viewBox="0 0 120 38" fill="none" stroke="currentColor">
-        <path opacity=".3" d="M15 30 Q60 -17 105 30"/>{''.join(ticks)}</svg>
-        <span class="student-path-strip" aria-hidden="true">{''.join(segments)}</span></div>
+        <h3 id="student-path-title">Путь проекта</h3>
         <ol>{''.join(steps)}</ol></section>'''
 
 
@@ -175,16 +171,16 @@ def render_home_focus(focus):
                      f' · {escape(SHORT_NAMES[current["number"] - 1])}</span>' if current else '')
     return f'''<section class="home-focus student-home-focus ds-home-only" id="home-project" tabindex="-1" aria-labelledby="focus-name">
         <div class="student-home-current student-home-brief" data-home-step="{key}">
+            <canvas class="flow-art" aria-hidden="true" data-accepted="{sum(s['state'] == 'done' for s in focus['stages'])}"></canvas>
             <div class="student-home-identity">
+                <div class="flow-meta">{stage_context}<h3 class="student-home-status {status_tone}">{escape(title)}</h3></div>
                 <h2 id="focus-name">{escape(project['name'])}</h2>
-                {stage_context}<h3 class="student-home-status {status_tone}">{escape(title)}</h3>
-            </div>
-            <div class="student-home-next">
                 {f'<p class="student-home-note">{escape(note)}</p>' if note else ''}
-                {feedback}<div class="student-home-actions">{primary}{secondary}</div>
+                <div class="student-home-actions">{primary}{secondary}</div>
             </div>
         </div>
-        {render_project_path(focus['stages'], current)}
+        {feedback}
+        {render_project_path(focus['stages'], current, project['id'])}
         </section>'''
 
 
@@ -231,21 +227,24 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
     agenda = ''
     if focus:
         hero = render_home_focus(focus)
-        review_projects = [(p, project_states[p['id']]) for tone in ('revision', 'review') for p in projects
-                           if p['id'] != selected_id and project_states.get(p['id'], {}).get('tone') == tone]
+        other_projects = [(p, project_states[p['id']]) for tone in ('revision', 'review', 'work', 'accepted')
+                          for p in projects if p['id'] != selected_id and project_states.get(p['id'], {}).get('tone') == tone]
         review_items = ''.join(f'''<li><a href="{home_project_url(p['id'])}"><strong>{escape(p['name'])}</strong>
-            <span class="ui-state {state['tone']}">{escape(state['label'])}</span></a></li>''' for p, state in review_projects[:6])
-        reviews = f'<ul class="upcoming-list student-home-reviews">{review_items}</ul>' if review_items else ''
-        if len(review_projects) > 6:
-            reviews += f'<a class="action-link" href="{escape(reset_url, quote=True)}">Все проекты {icon("arrow")}</a>'
-        agenda = f'''<section class="ui-agenda student-home-agenda ds-home-only" aria-labelledby="attention-title">
-            <h2 id="attention-title">Состояние и сроки</h2>{reviews}
+            <span class="ui-state {state['tone']}">{escape(state['label'])}</span>{icon('arrow')}</a></li>'''
+            for p, state in other_projects[:5])
+        attention = (f'''<div class="flow-reviews"><h2 id="attention-title">Другие работы</h2>
+            <ul class="upcoming-list student-home-reviews">{review_items}</ul>
+            <a class="action-link" href="{escape(reset_url, quote=True)}">Все проекты {icon("arrow")}</a></div>'''
+            if review_items else '')
+        agenda = f'''<section class="ui-agenda student-home-agenda ds-home-only flow-planner" aria-labelledby="attention-title">
+            {attention or '<h2 id="attention-title">Состояние и сроки</h2>'}
             {render_week(projects, today or business_today())}</section>'''
     elif not class_assignments:
         hero = '''<section class="home-focus student-home-focus ds-home-only" aria-labelledby="empty-home-title">
-            <div class="student-home-current"><h2 id="empty-home-title">У тебя пока нет проектов</h2>
+            <div class="student-home-current"><canvas class="flow-art" aria-hidden="true"></canvas>
+            <div class="student-home-identity"><h2 id="empty-home-title">У тебя пока нет проектов</h2>
             <div class="student-home-actions"><a class="btn" href="#project-create" data-open-project>Создать проект</a>
-            <a class="action-link" href="/groups#group-code">Ввести код группы</a></div></div></section>'''
+            <a class="action-link" href="/groups#group-code">Ввести код группы</a></div></div></div></section>'''
     else:
         hero = ''
     state_options = ''.join(f'<option value="{value}"{" selected" if project_status == value else ""}>{label}</option>'
@@ -285,6 +284,9 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
         {student_assignment_cards(class_assignments)}</section>''' if class_assignments else '')
     secondary = f'<details class="home-details" {"open" if results_open else ""}><summary data-ui-icon="results">Мои результаты</summary>{results}</details>'
     view, title = ('results', 'Мои результаты') if results_open else ('projects', 'Мои проекты') if project_view else ('home', 'Главная')
+    day = today or business_today()
+    months = ('января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря')
     return f'''<div class="container workspace student-workspace">{header}<main id="main-content" class="simple-home" data-suite-dashboard data-suite-view="{view}">
-        <h1 id="dashboard-title" tabindex="-1" data-home-title="Главная">{title}</h1>{messages}
+        <div class="flow-title"><h1 id="dashboard-title" tabindex="-1" data-home-title="Главная">{title}</h1>
+        <time datetime="{day.isoformat()}">{icon('calendar')} {day.day} {months[day.month - 1]}</time></div>{messages}
         {hero}{class_work}{agenda}{projects_html}{groups_html}{secondary}</main></div>'''

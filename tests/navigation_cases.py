@@ -235,6 +235,9 @@ class NavigationCases:
         focus = self.home_focus()
         self.assertIn('/project/2/stages#stage-2', focus)
         self.assertIn('class="student-path-step accepted"', focus)
+        self.assertIn('href="/next/project/2?stage=1"', focus)
+        self.assertIn('href="/next/project/2?stage=2"', focus)
+        self.assertNotIn('href="/next/project/2?stage=3"', focus)
 
     def test_home_finished_stages_and_defense_use_only_own_published_grade(self):
         self.add_candidate()
