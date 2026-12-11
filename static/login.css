@@ -83,7 +83,7 @@ html[data-theme="light"] body.mf-v2 #account-entry.auth-mode-login {
 }
 #account-entry.auth-mode-login .ui-brand-dot { color: #ff8757; }
 html[data-theme="light"] #account-entry.auth-mode-login .brand { color: #0c2628; }
-#account-entry.auth-mode-login :is(.theme-toggle,.scene-toggle) {
+#account-entry.auth-mode-login .theme-toggle {
   border-radius: 50%;
   color: #fff;
   background: #102323ab;
@@ -94,16 +94,7 @@ html[data-theme="light"] #account-entry.auth-mode-login .brand { color: #0c2628;
   padding: 0;
   margin: 0;
 }
-#account-entry.auth-mode-login .scene-toggle {
-  position: absolute;
-  z-index: 2;
-  top: clamp(16px, 3.5vh, 36px);
-  right: calc(var(--edge) + 52px);
-}
-#account-entry.auth-mode-login .scene-toggle:not([hidden]) { display: grid; place-items: center; }
-#account-entry.auth-mode-login .scene-toggle svg { width: 18px; height: 18px; }
-.scene-toggle:not(.paused) .play, .scene-toggle.paused .pause { display: none; }
-#account-entry.auth-mode-login :is(.theme-toggle,.scene-toggle):hover { background: #102323eb; }
+#account-entry.auth-mode-login .theme-toggle:hover { background: #102323eb; }
 #account-entry.auth-mode-login :is(.entry-card,.auth-page-footer) {
   display: block;
   width: calc(100% - var(--art-width));
@@ -254,7 +245,7 @@ html[data-theme="light"] #account-entry.auth-mode-login .brand { color: #0c2628;
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-#account-entry.auth-mode-login :is(.theme-toggle,.scene-toggle):focus-visible {
+#account-entry.auth-mode-login .theme-toggle:focus-visible {
   outline-color: white;
   box-shadow: 0 0 0 5px #102323;
 }
@@ -279,7 +270,6 @@ html[data-theme="light"] #account-entry.auth-mode-login .brand { color: #0c2628;
   }
   #account-entry.auth-mode-login .access-topbar { align-self: start; padding: 10px var(--edge); }
   #account-entry.auth-mode-login .brand { font-size: 22px; color: #fffdf4; }
-  #account-entry.auth-mode-login .scene-toggle { top: 10px; }
   #account-entry.auth-mode-login .entry-form { padding: clamp(24px,4svh,36px) 0 0; }
   #account-entry.auth-mode-login h1 { font-size: 32px; margin-bottom: 16px; }
   #account-entry.auth-mode-login .entry-roles { margin-bottom: 20px; gap: 12px; }
@@ -299,7 +289,7 @@ html[data-theme="light"] #account-entry.auth-mode-login .brand { color: #0c2628;
 }
 @media (max-height: 480px) {
   html body.mf-v2 #account-entry.auth-mode-login { --art-width: 0%; grid-template-rows: auto 1fr auto; }
-  #account-entry.auth-mode-login :is(.entry-graphic,.brand,.scene-toggle:not([hidden])) { display: none; }
+  #account-entry.auth-mode-login :is(.entry-graphic,.brand) { display: none; }
   #account-entry.auth-mode-login .access-topbar {
     position: absolute;
     top: 4px;

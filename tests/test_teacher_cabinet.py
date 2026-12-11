@@ -1441,7 +1441,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
             if path.endswith('/login'):
                 self.assertIn('/static/login.css', page)
                 self.assertEqual(page.count('/static/login-scene.js'), 1)
-                self.assertIn('class="scene-toggle" hidden', page)
+                self.assertNotIn('scene-toggle', page)
                 self.assertIn('class="cableway"', page)
                 self.assertNotIn('pathLength="360"', page)
             else:

@@ -1,14 +1,10 @@
 /* The sign-in form and the still illustration also work without this enhancement. */
 (() => {
   const scene = document.querySelector('#account-entry .cableway');
-  const button = document.querySelector('#account-entry .scene-toggle');
-  if (!scene || !button || !scene.animate) return;
+  if (!scene || !scene.animate) return;
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const compact = matchMedia('(max-height: 480px)');
-  const pauseKey = 'mflow-login-paused';
-  let paused = false;
-  try { paused = sessionStorage.getItem(pauseKey) === '1'; } catch { /* Private browsing. */ }
 
   const animations = [];
   function loop(element, frames, duration, phase = 0, direction = 'normal') {
@@ -62,24 +58,15 @@
 
   function sync() {
     const disabled = reduced.matches || compact.matches || document.documentElement.dataset.animations === 'off';
-    button.hidden = disabled;
-    button.classList.toggle('paused', paused);
-    button.title = paused ? 'Продолжить анимацию' : 'Приостановить анимацию';
-    button.setAttribute('aria-label', button.title);
     if (disabled) {
       animations.splice(0).forEach(animation => animation.cancel());
       return;
     }
-    const play = !paused && !document.hidden;
+    const play = !document.hidden;
     if (play && !animations.length) startScene();
     animations.forEach(animation => play ? animation.play() : animation.pause());
   }
 
-  button.addEventListener('click', () => {
-    paused = !paused;
-    try { sessionStorage.setItem(pauseKey, paused ? '1' : '0'); } catch { /* Keep in memory. */ }
-    sync();
-  });
   document.addEventListener('visibilitychange', sync);
   reduced.addEventListener('change', sync);
   compact.addEventListener('change', sync);
