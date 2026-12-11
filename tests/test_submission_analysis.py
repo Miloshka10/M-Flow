@@ -16,6 +16,27 @@ def document(text):
 
 
 class SubmissionAnalysisTests(TestCase):
+    def test_conflict_requires_two_verified_excerpts_and_preserves_their_locations(self):
+        sources = [dict(id='pdf', text='Среднее: 25 °C', label='Итоги.pdf', attachment=1, page=2, location='Страница 2'),
+                   dict(id='sheet', text='A1: 20 | B1: 22 | C1: 24', label='Замеры.xlsx', attachment=2,
+                        location='Лист «Замеры»')]
+        pair = dict(criterion='Среднее', status='conflict', source='pdf', quote='25 °C',
+                    other_source='sheet', other_quote=sources[1]['text'])
+        payload = dict(summary='Сверьте среднее', checks=[pair], suggestions=[], question='Как получено <25>?')
+        report = submission_analysis.normalize_report(payload, sources)
+        report.update(model='test', created_at='2026-12-11', files=[], limited=True, recommendation='Сверьте замеры.')
+        html = submission_analysis.render_report(7, report, editable_comment=True)
+        for expected in ('Возможное расхождение', 'preview?page=2', 'Лист «Замеры»', 'Как получено &lt;25&gt;?',
+                         'Материалы прочитаны частично', 'data-use-suggestion', 'data-suggestion-status'):
+            self.assertIn(expected, html)
+        for other_source, other_quote in [('sheet', '100'), ('unknown', '25 °C'), ('pdf', '25 °C')]:
+            with self.subTest(other_source=other_source, other_quote=other_quote):
+                pair.update(other_source=other_source, other_quote=other_quote)
+                check = submission_analysis.normalize_report(payload, sources)['checks'][0]
+                self.assertEqual(check['status'], 'missing')
+                self.assertFalse(check['quote'])
+                self.assertNotIn('other', check)
+
     def test_model_receives_excerpts_and_links_only_verified_quotes(self):
         raw = document('''<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
             <w:body><w:p><w:r><w:t>Датчик А: 20,1 °C</w:t></w:r></w:p></w:body></w:document>''')

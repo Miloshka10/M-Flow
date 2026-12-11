@@ -170,7 +170,7 @@ def render_analysis(item, context, params, token, *, editable_comment):
     model = context.get('analysis_model')
     report = context.get('analysis_report')
     error = context.get('analysis_error')
-    if not (model or report or error):
+    if not (context.get('analysis_history_id') or report or error):
         return ''
     form = ''
     if model:
@@ -181,13 +181,16 @@ def render_analysis(item, context, params, token, *, editable_comment):
             <button class="secondary" name="action" value="analyze">{"Обновить ИИ-разбор" if report else "Запустить ИИ-разбор"}</button>
             </form>'''
     if model == 'openai/gpt-oss-120b':
-        form = '<p>При запуске Groq получит текст задания, замечания и фрагменты работы.</p>' + form
+        form = '<p>GPT-OSS 120B · При запуске Groq получит текст задания, замечания и фрагменты работы.</p>' + form
+    elif not model and not error:
+        form = '<p>ИИ на сервере не настроен. Вы можете проверить файлы вручную.</p>'
     feedback = f'<p role="alert">{escape(error)}</p>' if error else ''
     output = render_report(item['project_id'], report, editable_comment=editable_comment) if report else ''
     return f'''<section class="rc-section rc-analysis" id="submission-analysis" aria-labelledby="analysis-title">
         <h3 id="analysis-title">ИИ-разбор сдачи</h3>
         <p class="rc-hint">ИИ анализирует материалы. Решение принимает учитель.</p>
-        {form}{feedback}{output}</section>'''
+        {form}{feedback}{output}
+        <a href="/static/teacher-review-demo.zip" download>Скачать пример для проверки (ZIP)</a></section>'''
 
 
 def compare_descriptions(before, after):

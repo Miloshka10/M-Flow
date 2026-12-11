@@ -3840,7 +3840,7 @@ def teacher_review_center():
                 terms = submission_analysis.assignment_terms(conn, selected['project_id'], user['id'])
                 analysis_inputs = (snapshot, materials, record['title'], STAGE_DESCRIPTIONS[record['number']], terms)
             else:
-                status, context['analysis_error'] = 503, 'Локальная модель пока не настроена.'
+                status, context['analysis_error'] = 503, 'ИИ на сервере не настроен.'
         connections = review_center.connections_for(conn, user['id']) if not classroom else None
         source = (assignments.classroom_return_url(classroom),
                   classroom['group']['name'],

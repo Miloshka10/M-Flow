@@ -274,11 +274,14 @@ def exercise(browser, base):
                 AND kind='stage' AND number=1 AND event='submit'""", (int(project_path.split('/')[-1]),)).fetchone()[0]
             reviewer = conn.execute("SELECT id FROM users WHERE username='teacher-smoke'").fetchone()[0]
             save_report(conn, submission, reviewer, 'browser-test', dict(summary='Сводка', checks=[], files=[],
-                        recommendation='Сверить файл', suggestions=['Укажи единицы измерения.']))
+                        recommendation='Сверить файл', suggestions=['Укажи единицы измерения.'],
+                        question='Как рассчитано среднее?'))
             conn.commit()
         teacher.reload()
         comment = teacher.get_by_label('Комментарий ученикам')
-        use = teacher.get_by_role('button', name='В комментарий', exact=True)
+        def copy_feedback(text):
+            return teacher.locator('#submission-analysis li').filter(has_text=text).get_by_role('button', name='В комментарий')
+        use = copy_feedback('Укажи единицы измерения.')
         comment.fill('А' * 2000)
         use.click()
         expect(comment).to_have_value('А' * 2000)
@@ -287,6 +290,8 @@ def exercise(browser, base):
         use.click()
         use.click()
         expect(comment).to_have_value('Хорошая таблица.\nУкажи единицы измерения.')
+        copy_feedback('Как рассчитано среднее?').click()
+        expect(comment).to_have_value('Хорошая таблица.\nУкажи единицы измерения.\nКак рассчитано среднее?')
         comment.fill('Хорошая таблица. Сохрани обозначения на защите.')
     teacher.get_by_label('Решение по критерию').select_option('confirmed')
     teacher.get_by_role('button', name='Принять этап').click()
