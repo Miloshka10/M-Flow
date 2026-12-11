@@ -2,6 +2,7 @@
 from contextlib import closing
 from html import unescape
 import re
+from interface import icon
 
 
 class NavigationCases:
@@ -118,6 +119,7 @@ class NavigationCases:
                     self.assertEqual(page.status_code, 200)
                     self.assertIn('class="mf-v2 ui-authenticated"', page.text)
                     self.assertEqual(page.text.count('/static/interface.css'), 1)
+                    self.assertEqual(page.text.count('/static/flow.css'), 1)
                     self.assertEqual(page.text.count('class="ui-profile-link" href="/profile"'), 1)
                     self.assertNotIn('id="account-panel"', page.text)
                     ids = re.findall(r'(?<![-\w])id="([^"]+)"', page.text)
@@ -212,6 +214,7 @@ class NavigationCases:
         review = self.home_focus()
         self.assertIn('data-home-step="await-review"', review)
         self.assertIn('class="student-path-step review" aria-current="step"', review)
+        self.assertIn(icon('clock'), review)
         self.assertNotIn('class="btn"', review)
         self.sign_in(1)
         self.post('/project/2/stages', data=dict(number=1, revision=2, action='return', teacher_comment='Уточни <цель>'))
@@ -219,6 +222,8 @@ class NavigationCases:
         self.assertIn('data-home-step="revise"', focus)
         self.assertIn('Уточни &lt;цель&gt;', focus)
         self.assertIn('class="student-path-step revision" aria-current="step"', focus)
+        self.assertIn(icon('return'), focus)
+        self.assertEqual(focus.count(icon('lock')), 4)
         self.assertIn('class="btn" href="/next/project/2?stage=1">Исправить работу', focus)
         self.assertIn('href="/next/project/2?stage=1"', self.client.get('/?project=2').text)
         self.sign_in(3)

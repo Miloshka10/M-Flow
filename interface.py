@@ -31,21 +31,27 @@ def document_title(html):
 
 # One source for server SVGs and the generated decorative CSS masks.
 _ICONS = {
-    'home': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m3-11h6m-6 4h3"/>',
-    'folder': '<path d="M3 9V6a1 1 0 0 1 1-1h5l2 2h2m1 3V3h5l2 2v5M3 10h18l-2 10H5z"/>',
-    'groups': '<circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="7" r="2.5"/><path d="M3 15v-1a4 4 0 0 1 8 0v1m2 0v-1a4 4 0 0 1 8 0v1M2 16h20M5 16v4m14-4v4"/>',
-    'team': '<circle cx="8.5" cy="8" r="3"/><path d="M2.5 20v-1.5a6 6 0 0 1 12 0V20M16 5.5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4.5 5v1"/>',
-    'results': '<path d="M4 20h16M6 16v-3m6 3V9m6 7V5"/><path d="m4 8 5-4 3 1"/>',
-    'review': '<path d="M14 4H5v16h14v-5M8 8h4m-4 4h2m3 2 1-4 5-5 3 3-5 5z"/>',
-    'settings': '<path d="M9.62 5.10L10.40 2.94L13.60 2.94L14.38 5.10L15.20 5.44L17.28 4.46L19.54 6.72L18.56 8.80L18.90 9.62L21.06 10.40L21.06 13.60L18.90 14.38L18.56 15.20L19.54 17.28L17.28 19.54L15.20 18.56L14.38 18.90L13.60 21.06L10.40 21.06L9.62 18.90L8.80 18.56L6.72 19.54L4.46 17.28L5.44 15.20L5.10 14.38L2.94 13.60L2.94 10.40L5.10 9.62L5.44 8.80L4.46 6.72L6.72 4.46L8.80 5.44Z"/><circle cx="12" cy="12" r="3"/>',
-    'profile': '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>',
+    'mail': '<rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3.5 6 7 6a2.4 2.4 0 0 0 3 0l7-6"/>',
+    'key': '<path d="M10 10a6 6 0 1 1 4 4l-2 2H9v3H6v2H3v-4Z"/><circle cx="16.5" cy="7.5" r="1"/>',
+    'help': '<circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.5 2.6C12.5 12.2 12 13 12 14m0 3v.2"/>',
+    'lock': '<rect x="4.5" y="10" width="15" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4.5v2"/>',
+    'clock': '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2.5"/>',
+    'document': '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Zm0 0v6h6M8 13h8m-8 4h5"/>',
+    'home': '<path d="M3 10.5q0-1 .9-1.7L10.7 3a2 2 0 0 1 2.6 0l6.8 5.8q.9.7.9 1.7V19a2 2 0 0 1-2 2h-4v-6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6H5a2 2 0 0 1-2-2Z"/>',
+    'folder': '<path d="M2.5 7A2.5 2.5 0 0 1 5 4.5h4l2.5 2.7H19a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 17ZM3 10.5h18"/>',
+    'groups': '<path d="m2 9 10-5 10 5-10 5zM6 11v5.5q6 5 12 0V11m3-1v6"/>',
+    'team': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 5 0 0 1 13 0M16 5a3.3 3.3 0 0 1 0 6.4m1 3.7q4.5.8 4.5 4.9"/>',
+    'results': '<path d="M4 20V10m5 10V4m5 16v-7m5 7V7" stroke-width="2.6"/>',
+    'review': '<rect x="8" y="2.5" width="8" height="5" rx="2"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 14l2.6 2.5L16 11"/>',
+    'settings': '<path d="M4 5h16M4 12h16M4 19h16"/><circle cx="9" cy="5" r="2.5" fill="currentColor"/><circle cx="15" cy="12" r="2.5" fill="currentColor"/><circle cx="8" cy="19" r="2.5" fill="currentColor"/>',
+    'profile': '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="9.5" r="3"/><path d="M5.5 19a7 6 0 0 1 13 0"/>',
     'assessment': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 16v-3M12 16V8M16 16v-5"/>',
     'arrow': '<path d="M4 12h16m-6-6 6 6-6 6"/>',
     'arrow-left': '<path d="M20 12H4m6-6-6 6 6 6"/>',
     'external': '<path d="M14 4h6v6m0-6-9 9M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/>',
     'menu': '<path d="M4 6h16M4 12h16M4 18h16"/>',
     'close': '<path d="m6 6 12 12M18 6 6 18"/>',
-    'bell': '<path d="M5 16.5h14l-1.5-3V9a5.5 5.5 0 0 0-11 0v4.5L5 16.5ZM10 20a2.5 2.5 0 0 0 4 0"/>',
+    'bell': '<path d="M5.5 10a6.5 6.5 0 0 1 13 0c0 3 1.1 4.3 2 5.5.6.9.1 2-1 2h-15c-1.1 0-1.6-1.1-1-2 .9-1.2 2-2.5 2-5.5ZM10 20.5q2 2 4 0M12 2v1.5"/>',
     'search': '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>',
     'filter': '<path d="M4 7h1.5M10.5 7H20M4 17h9.5M18.5 17H20"/><circle cx="8" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/>',
     'plus': '<path d="M12 5v14M5 12h14"/>',
@@ -58,15 +64,15 @@ _ICONS = {
     'logout': '<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M14 7l5 5-5 5M9 12h10"/>',
     'history': '<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v5l3 2"/>',
     'tasks': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m6 9 1.5 1.5L10 8M13 9h5m-12 6 1.5 1.5L10 14m3 1h5"/>',
-    'stages': '<path d="M4 20h5v-5h5v-5h6V4M15 4h5v5"/>',
-    'overview': '<rect x="3" y="3" width="8" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="12" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><path d="M15 20h5"/>',
+    'stages': '<path d="M3 17h4v-5h5V7h5V3m-3 0h3m-1 14 2 2 4-5"/>',
+    'overview': '<rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/>',
     'video': '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
     'link': '<path d="m10 13 4-4M8.5 15l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m1 2 1-1a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0"/>',
-    'calendar': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 11h18M7 15h2M13 15h4"/>',
+    'calendar': '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 10h18M8 14h1m4 0h1m-6 3h1"/>',
     'archive': '<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8M9 12h6"/>',
     'chevron': '<path d="m6 9 6 6 6-6"/>',
-    'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4"/>',
-    'moon': '<path d="M20.8 15.3A9 9 0 0 1 8.7 3.2a9 9 0 1 0 12.1 12.1Z"/>',
+    'sun': '<circle cx="12" cy="12" r="4.5"/><path d="M12 1.8V4m0 16v2.2M1.8 12H4m16 0h2.2M4.8 4.8l1.6 1.6m11.2 11.2 1.6 1.6M4.8 19.2l1.6-1.6M17.6 6.4l1.6-1.6"/>',
+    'moon': '<path d="M20.8 14.2A9.1 9.1 0 0 1 9.8 3.1a9.3 9.3 0 1 0 11 11.1Z"/><path d="M17 3v6m-3-3h6"/>',
 }
 
 
@@ -160,9 +166,9 @@ def shell_header(user, path, bell, query=None):
             <nav aria-label="Мобильные разделы">{links()}</nav><nav class="ui-drawer-tools" aria-label="Действия и аккаунт">{new_project}{secondary}</nav></div>
             <button class="ui-mobile-backdrop" type="button" data-close-navigation aria-label="Закрыть навигацию"></button>
         </details>{logo}</div>
-        <div class="ui-sidebar-brand">{logo}</div>
-        <div class="header-actions"><a class="ui-profile-link" href="/profile" aria-label="Мой профиль"{profile_current}>{avatar}
-            <span class="ui-account-name"><strong>{name}</strong><small>{role}</small></span></a>{bell}{theme_button()}</div>
+        <div class="header-actions"><div class="ui-sidebar-brand">{logo}</div>{bell}{theme_button()}
+            <a class="ui-profile-link" href="/profile" aria-label="Мой профиль"{profile_current}>{avatar}
+            <span class="ui-account-name"><strong>{name}</strong><small>{role}</small></span>{icon('chevron')}</a></div>
         <nav class="ui-primary-nav" aria-label="Основные разделы">{links()}</nav>
         <nav class="ui-sidebar-bottom" aria-label="Аккаунт">{new_project}{secondary}</nav>
     </header>'''

@@ -25,6 +25,194 @@ html body.mf-v2.ui-authenticated .ui-sidebar .ui-nav-link[aria-current] {
 html body.mf-v2.ui-authenticated .ui-sidebar .ui-nav-link[aria-current] svg {
   color:inherit;
 }
+/* The name gets a full row, even when the unread count is 99+. */
+html body.mf-v2.ui-authenticated .ui-sidebar :is(.ui-nav-link,.ui-profile-link,.theme-toggle,.notification-bell>summary) {
+  border-radius:12px;
+}
+html body.mf-v2.ui-authenticated .ui-sidebar :is(.ui-nav-link,.theme-toggle,.notification-bell>summary) svg {
+  width:20px;
+  height:20px;
+  flex:none;
+}
+html body.mf-v2.ui-authenticated .ui-sidebar .notification-bell>summary {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  padding:0;
+}
+html body.mf-v2.ui-authenticated .notification-bell>summary:has(.notification-count) svg {
+  transform:translate(-5px,6px);
+}
+html body.mf-v2.ui-authenticated .ui-sidebar .notification-count {
+  display:grid;
+  place-items:center;
+  top:0;
+  right:0;
+  min-width:18px;
+  height:17px;
+  padding:0 4px;
+  font-weight:700;
+  font-size:11px;
+  line-height:1;
+  background:#ffbe8e;
+  color:#381c0d;
+  box-shadow:0 0 0 2px var(--mf-bg);
+}
+html body.mf-v2.ui-authenticated .ui-sidebar .ui-account-avatar,
+body[data-linear-view] .lx-sidebar-account .lx-avatar {
+  flex:none;
+  width:34px;
+  height:34px;
+  border-radius:50%;
+  background:var(--flow-wash);
+  color:var(--flow-accent);
+  font-size:15px;
+  font-weight:700;
+}
+html body.mf-v2.ui-authenticated .ui-sidebar .ui-profile-link > svg {
+  margin-left:auto;
+  transform:rotate(-90deg);
+  color:var(--mf-muted);
+  width:16px;
+  flex:none;
+}
+@media(min-width:801px) {
+  html body.mf-v2.ui-authenticated .ui-sidebar .header-actions {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 44px 44px;
+    align-items:center;
+    gap:12px 0;
+    padding:0 0 14px;
+  }
+  html body.mf-v2.ui-authenticated .ui-sidebar .ui-sidebar-brand { padding:0 0 0 6px; }
+  html body.mf-v2.ui-authenticated .ui-sidebar .ui-sidebar-brand .brand {
+    font-size:clamp(17px,1.55vw,22px);
+  }
+  html body.mf-v2.ui-authenticated .ui-sidebar .ui-profile-link {
+    grid-column:1/-1;
+    gap:10px;
+    padding:10px;
+    background:var(--mf-card);
+  }
+  html body.mf-v2.ui-authenticated .ui-sidebar .ui-profile-link:is(:hover,[aria-current]) {
+    box-shadow:inset 0 0 0 1px var(--flow-accent);
+  }
+  html body.mf-v2.ui-authenticated .ui-sidebar .ui-account-name strong {
+    font-size:14px;
+    white-space:normal;
+    overflow:visible;
+    overflow-wrap:anywhere;
+    text-overflow:clip;
+  }
+}
+@media(max-width:800px) {
+  html body.mf-v2.ui-authenticated .ui-sidebar .ui-profile-link > svg { display:none; }
+}
+@media(min-width:801px) and (max-width:1190px) {
+  html body.mf-v2.ui-authenticated .ui-sidebar .ui-profile-link { padding:9px 6px; gap:7px; }
+  html body.mf-v2.ui-authenticated .ui-sidebar .ui-account-name strong { font-size:13px; }
+  html body.mf-v2.ui-authenticated .ui-sidebar .ui-sidebar-brand { padding:0; }
+}
+html body.mf-v2.ui-authenticated .ui-sidebar .notification-panel .notification-item {
+  border-radius:0;
+  padding-block:14px;
+}
+html body.mf-v2.ui-authenticated .notification-item.is-unread::before {
+  background:var(--flow-accent);
+  width:7px;
+  height:7px;
+}
+html body.mf-v2.ui-authenticated .notification-item a span { color:var(--mf-muted); }
+html body.mf-v2.ui-authenticated .notification-meta button { border-radius:10px; }
+/* Keep section links and stage states consistent across workspaces. */
+html body.mf-v2.ui-authenticated nav:is(.project-navigation,.ui-finish-navigation,.group-sections,.settings-sections,.rc-stats) a {
+  border-radius:10px;
+  gap:8px;
+}
+html body.mf-v2.ui-authenticated[data-design-suite] nav:is(.project-navigation,.ui-finish-navigation,.group-sections,.settings-sections,.rc-stats) a:is([aria-current="page"],[aria-current="true"]),
+html body.mf-v2.ui-authenticated :is(.group-symbol,.tile-folder) {
+  background:var(--flow-wash);
+  color:var(--flow-accent);
+  box-shadow:none;
+}
+html body.mf-v2.ui-authenticated :is(.project-navigation,.ui-finish-navigation,.settings-sections) a[aria-current] svg {
+  color:inherit;
+}
+html body.mf-v2.ui-authenticated[data-design-suite] :is(.group-panel,.teacher-panel,.team-card,.history-event,.result-card,.defense-card,.pw-stage,.profile-section,.access-password-section,.settings-card,.rc-inbox,.rc-detail),
+html body.mf-v2.ui-authenticated .ui-sidebar .notification-panel {
+  border-radius:16px;
+}
+html body.mf-v2.ui-authenticated .review-center .rc-stats svg,
+html body.mf-v2.ui-authenticated nav.group-sections svg { width:17px; height:17px; flex:none; }
+html body.mf-v2.ui-authenticated .review-center a.rc-work[aria-current="true"] {
+  border-radius:10px;
+  background:color-mix(in srgb,var(--flow-wash) 55%,var(--mf-card));
+  box-shadow:inset 3px 0 var(--flow-accent);
+}
+html body.mf-v2.ui-authenticated .review-center .rc-work-title { font-size:13px; }
+@media(max-width:520px) {
+  html body.mf-v2.ui-authenticated .review-center .rc-stats svg { display:none; }
+  html body.mf-v2.ui-authenticated nav.group-sections { width:100%; }
+  html body.mf-v2.ui-authenticated nav.group-sections a { width:100%; }
+}
+html body.mf-v2.ui-authenticated .profile-card.account-profile > h1 { margin-bottom:var(--profile-gap); }
+html body.mf-v2.ui-authenticated .profile-card form.profile-sign-out {
+  max-width:none;
+  border-top:0;
+  padding:0;
+}
+html body.mf-v2.ui-authenticated .profile-sign-out > button { margin-top:0; }
+html body.mf-v2.ui-authenticated .profile-identity .profile-avatar {
+  border-radius:50%;
+  background:var(--flow-wash);
+  color:var(--flow-accent);
+}
+html body.mf-v2.ui-authenticated .pw-route-step {
+  border-radius:12px;
+  font-size:14px;
+}
+html body.mf-v2.ui-authenticated .pw-route-step small { font-size:13px; }
+html body.mf-v2.ui-authenticated .pw-route-step[aria-current="step"] {
+  background:var(--flow-wash);
+  color:var(--flow-accent);
+  box-shadow:none;
+}
+html body.mf-v2.ui-authenticated .pw-route-step[aria-current="step"] .pw-route-number {
+  background:var(--flow-accent);
+  color:var(--flow-wash);
+  border-color:transparent;
+}
+body[data-linear-view] .lx-sidebar-account {
+  gap:10px;
+  height:auto;
+  padding:10px;
+  border-radius:12px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+body[data-linear-view] .lx-nav-row {
+  border-radius:10px;
+  gap:10px;
+  height:auto;
+  padding-block:8px;
+  font-size:14px;
+}
+body[data-linear-view] .lx-nav-row > span,
+body[data-linear-view] .lx-sidebar-account > span:last-child {
+  min-width:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.4;
+}
+body[data-linear-view] .lx-nav-row > svg { width:18px; height:18px; flex:none; }
+body[data-linear-view] .lx-nav-row[data-active] > span {
+  display:-webkit-box;
+  -webkit-line-clamp:3;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+body[data-linear-view] .lx-nav-row[aria-current="step"] { color:var(--flow-accent); background:var(--flow-wash); }
 .flow-title, .flow-title time, .flow-meta {
   display:flex;
   align-items:center;
@@ -145,21 +333,37 @@ html body.mf-v2[data-design-suite] .student-home-path ol {
 }
 html body.mf-v2[data-design-suite] .student-home-path .student-path-step {
   position:relative;
-  grid-template-columns:24px minmax(0,1fr);
-  padding:12px 0 0;
+  grid-template-columns:36px minmax(0,1fr);
+  align-items:center;
+  gap:2px 10px;
+  padding:8px 0;
+  font-size:14px;
   background:transparent;
-  border-radius:0;
-  border-top:3px solid var(--mf-line);
+  border-radius:12px;
 }
-html body.mf-v2[data-design-suite] .student-home-path .student-path-step[aria-current] {
-  border-color:var(--flow-accent);
+html body.mf-v2 .student-home-path .student-path-step small {
+  grid-column:2;
+  text-align:start;
+  font-size:13px;
 }
-html body.mf-v2[data-design-suite] .student-home-path .student-path-step.accepted { border-color:var(--ui-success); }
-html body.mf-v2 .student-home-path .student-path-step small { grid-column:2; text-align:start; }
+html body.mf-v2 .student-home-path .student-path-marker {
+  grid-row:1/3;
+  width:36px;
+  height:36px;
+  font-size:14px;
+}
+html body.mf-v2 .student-home-path .student-path-marker svg { width:18px; height:18px; }
+.student-path-marker b { display:none; }
 html body.mf-v2[data-design-suite] .student-home-path .student-path-step[aria-current] .student-path-marker {
   background:var(--flow-wash);
   color:var(--flow-accent);
 }
+html body.mf-v2[data-design-suite] .student-home-path .student-path-step.revision .student-path-marker {
+  background:color-mix(in srgb,var(--mf-warning) 12%,transparent);
+  color:var(--mf-warning);
+}
+.student-path-step:focus-within { outline:2px solid var(--flow-accent); outline-offset:2px; }
+.student-path-step:has(a:hover) .student-path-marker { box-shadow:0 0 0 1px currentColor; }
 .student-path-step a { color:inherit; }
 .student-path-step a::after { content:""; position:absolute; inset:0; }
 .student-path-step a:hover { text-decoration:underline; }
@@ -178,8 +382,17 @@ html body.mf-v2[data-design-suite] .flow-planner > :is(section,.flow-reviews) {
   border-radius:16px;
 }
 html body.mf-v2 .flow-planner :is(#attention-title,#upcoming-title) {
+  display:flex;
+  align-items:center;
+  gap:10px;
   font-size:20px;
   margin:0 0 14px;
+}
+html body.mf-v2 .flow-planner :is(#attention-title,#upcoming-title) svg {
+  flex:none;
+  width:21px;
+  height:21px;
+  color:var(--flow-accent);
 }
 html body.mf-v2 .flow-planner .student-week > label {
   border:0;
@@ -322,7 +535,8 @@ body[data-linear-view] .student-studio .lx-nav-row[aria-current=step],
     display:flex;
     flex-direction:column;
     align-items:center;
-    padding-top:7px;
+    justify-content:center;
+    padding:4px 0;
     gap:4px;
     text-align:center;
   }
@@ -334,7 +548,21 @@ body[data-linear-view] .student-studio .lx-nav-row[aria-current=step],
     overflow:hidden;
   }
   .student-path-step a { position:absolute; inset:0; }
-  .student-path-step:focus-within { outline:2px solid var(--flow-accent); }
+  .student-path-marker b { display:block; }
+  .student-path-step:not(.accepted) .student-path-marker svg,
+  .student-path-step.accepted .student-path-marker b { display:none; }
+  .student-path-step:not(:last-child)::after {
+    content:"";
+    position:absolute;
+    left:calc(50% + 21px);
+    top:50%;
+    width:calc(100% - 32px);
+    background:var(--mf-line);
+    height:2px;
+    border-radius:2px;
+    pointer-events:none;
+  }
+  .student-path-step.accepted::after { background:var(--flow-accent); }
   html body.mf-v2[data-design-suite] .student-home-focus .student-home-path { padding-block:12px; }
   html body.mf-v2[data-design-suite] .student-home-path .student-path-step { min-height:44px; }
   .flow-planner > section { grid-row:1; }

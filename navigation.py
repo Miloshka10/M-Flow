@@ -59,7 +59,8 @@ def project_navigation(project_id, active='overview'):
         + f'>{icon("video" if key == "finish" else key)}<span>{label}</span></a>' for key, href, label in links)
     nav += '</nav>'
     if section == 'finish':
+        finish_icons = {'passport': 'document', 'preparation': 'tasks', 'defense': 'video', 'assessment': 'assessment'}
         nav += '<nav class="ui-finish-navigation" aria-label="Завершение проекта">' + ''.join(
-            f'<a href="{base}/{key}"' + (' aria-current="page"' if active == key else '') + f'>{icon("tasks" if key == "preparation" else "video" if key == "defense" else "assessment")}{label}</a>'
+            f'<a href="{base}/{key}"' + (' aria-current="page"' if active == key else '') + f'>{icon(finish_icons[key])}{label}</a>'
             for key,label in [('passport','Паспорт проекта'),('preparation','Подготовка'),('defense','Видеозащита'),('assessment','Оценивание')]) + '</nav>'
     return nav

@@ -67,7 +67,7 @@ def render_week(projects, today):
     late = f'<div class="student-week-overdue"><h4>Просрочено <small>{len(overdue)}</small></h4>{render_due_tasks(overdue)}</div>' if overdue else ''
     future = f'<details class="student-week-later"><summary>После этой недели · {len(later)}</summary>{render_due_tasks(later)}</details>' if later else ''
     empty = '<p class="student-home-note">Нет незавершённых задач со сроками.</p>' if not upcoming else ''
-    return f'''<section aria-labelledby="upcoming-title"><h3 id="upcoming-title">Ближайшие 7 дней</h3>
+    return f'''<section aria-labelledby="upcoming-title"><h3 id="upcoming-title">{icon('calendar')} Ближайшие 7 дней</h3>
         {late}{empty}<div class="student-week" role="group" aria-label="Дни недели">{''.join(week)}</div>
         {future}</section>'''
 
@@ -113,13 +113,14 @@ def render_project_path(stages, current, project_id):
             tone, label = 'review', 'На проверке'
         else:
             tone, label = 'work', 'В работе' if stage['state'] == 'progress' else 'Можно начать'
-        marker = icon('check') if tone == 'accepted' else stage['number']
+        marker = icon({'accepted': 'check', 'locked': 'lock', 'review': 'clock',
+                       'work': 'edit', 'revision': 'return'}[tone])
         aria = ' aria-current="step"' if active else ''
         heading = escape(name)
         if tone != 'locked':
             heading = f'<a href="/next/project/{project_id}?stage={stage["number"]}"><span>{heading}</span></a>'
         steps.append(f'''<li class="student-path-step {tone}"{aria}>
-            <span class="student-path-marker" aria-hidden="true">{marker}</span>
+            <span class="student-path-marker" aria-hidden="true">{marker}<b>{stage['number']}</b></span>
             <strong>{heading}</strong><small>{label}</small></li>''')
     return f'''<section class="student-home-path" aria-labelledby="student-path-title">
         <h3 id="student-path-title">Путь проекта</h3>
@@ -232,7 +233,7 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
         review_items = ''.join(f'''<li><a href="{home_project_url(p['id'])}"><strong>{escape(p['name'])}</strong>
             <span class="ui-state {state['tone']}">{escape(state['label'])}</span>{icon('arrow')}</a></li>'''
             for p, state in other_projects[:5])
-        attention = (f'''<div class="flow-reviews"><h2 id="attention-title">Другие работы</h2>
+        attention = (f'''<div class="flow-reviews"><h2 id="attention-title">{icon('folder')} Другие работы</h2>
             <ul class="upcoming-list student-home-reviews">{review_items}</ul>
             <a class="action-link" href="{escape(reset_url, quote=True)}">Все проекты {icon("arrow")}</a></div>'''
             if review_items else '')

@@ -44,7 +44,7 @@ def document(title, body):
             f'<title>{escape(title)} — M-Flow</title>{appearance_assets()}'
             f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}-desk2">'
             '<link rel="stylesheet" href="/static/project-list.css?v=1">'
-            '<link rel="stylesheet" href="/static/flow.css?v=1">'
+            '<link rel="stylesheet" href="/static/flow.css?v=2">'
             '<script defer src="/static/flow.js?v=1"></script>'
             '<script defer src="/static/form-guard.js?v=20261209-drafts"></script>'
             f'{upload_script}'
@@ -54,14 +54,16 @@ def document(title, body):
 
 def sidebar(user, projects, pid=None, stages=None, selected=0, tab='result'):
     links = ''.join(f'<a class="lx-nav-row" href="/next/project/{p["id"]}" '
-                    f'data-active="{str(p["id"] == pid).lower()}">{icon("folder")}<span>{escape(p["name"])}</span></a>'
+                    f'data-active="{str(p["id"] == pid).lower()}" title="{escape(p["name"], quote=True)}">{icon("folder")}<span>{escape(p["name"])}</span></a>'
                     for p in projects[:SIDEBAR_PROJECTS])
     steps = ''
     if stages:
+        stage_icons = {'done': 'check', 'locked': 'lock', 'review': 'clock',
+                       'progress': 'edit', 'returned': 'return'}
         steps = '<div class="lx-nav-group"><span class="lx-nav-label">Этапы проекта</span>' + ''.join(
             f'<a class="lx-nav-row" href="?stage={i+1}&amp;tab={tab}" data-stage-link="{i}" aria-label="Этап {i+1}: {s["name"]}" '
             f'aria-current="{"step" if i == selected else "false"}" {"aria-disabled=true tabindex=-1" if s["status"] == "locked" else ""}>'
-            f'{icon("check" if s["status"] == "done" else "stages")}<span>{s["name"]}</span><small>{i+1}</small></a>'
+            f'{icon(stage_icons[s["status"]])}<span>{s["name"]}</span><small>{i+1}</small></a>'
             for i, s in enumerate(stages)) + '</div>'
     home = '/teacher' if user['role'] == 'teacher' else '/'
     content = (f'<div class="lx-sidebar-top"><a class="lx-workspace-switch" href="/next"><span class="lx-workspace-mark">M</span>M-Flow</a></div>'
