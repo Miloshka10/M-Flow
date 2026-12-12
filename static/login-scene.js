@@ -1,4 +1,4 @@
-/* The sign-in form and the still illustration also work without this enhancement. */
+/* Both forms work without the moving landscape. */
 (() => {
   const scene = document.querySelector('#account-entry .cableway');
   if (!scene || !scene.animate) return;
@@ -7,9 +7,24 @@
   const compact = matchMedia('(max-height: 480px)');
 
   const animations = [];
+  // Carry only the scene clock across short navigations between account forms.
+  const clockKey = 'mflow-entry-scene';
+  let elapsed = 0;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(clockKey));
+    sessionStorage.removeItem(clockKey);
+    if (saved && Number.isFinite(saved.time) && Date.now() - saved.at < 5000) {
+      elapsed = saved.time;
+    }
+  } catch { /* Storage is optional. */ }
+  window.addEventListener('pagehide', () => {
+    if (!animations.length) return;
+    const time = elapsed + animations[0].currentTime;
+    try { sessionStorage.setItem(clockKey, JSON.stringify({time, at: Date.now()})); } catch {}
+  });
   function loop(element, frames, duration, phase = 0, direction = 'normal') {
     animations.push(element.animate(frames, {
-      duration, delay: -phase * duration, iterations: Infinity, direction,
+      duration, delay: -phase * duration - elapsed, iterations: Infinity, direction,
       easing: direction === 'alternate' ? 'ease-in-out' : 'linear'
     }));
   }
@@ -37,6 +52,16 @@
     const clouds = scene.querySelector('.clouds').children;
     loop(clouds[0], [{transform: 'translateX(0)'}, {transform: 'translateX(-96px)'}], 42000, .18, 'alternate');
     loop(clouds[1], [{transform: 'translateX(0)'}, {transform: 'translateX(102px)'}], 55000, .3, 'alternate');
+    scene.querySelectorAll('.star').forEach((star, index) => {
+      loop(star, [{opacity: .34}, {opacity: .95}], 3200 + index * 710, index, 'alternate');
+    });
+    scene.querySelectorAll('.chimney-wisp').forEach((wisp, index) => {
+      loop(wisp, [
+        {opacity: 0, transform: 'translate(0, 3px)'},
+        {opacity: .42 - index * .16, offset: .36},
+        {opacity: 0, transform: 'translate(9px, -13px)'}
+      ], 5500, index ? .8 : .34);
+    });
     const birds = scene.querySelector('.day-sky');
     loop(birds, [
       {transform: 'translate(540px, -100px)'},

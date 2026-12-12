@@ -47,6 +47,11 @@
       <path d="m-65 70 104-5 22 2 2 44-23 6-105 2z" fill="#0b2327"/>
       <path d="m-60 75 28-1v38l-30 1zm32-1 27-1v38l-27 1zM4 73l29-2 1 39-30 1zm40-2 13 1 2 34-15 3z" fill="url(#glass)"/>
       <path d="m-60 75 28-1-28 25zm32-1 27-1-27 20zm32-1 29-2-29 17z" fill="#a9c5be" opacity=".36"/>
+      <!-- Reflected ridge, interrupted by the mullions. -->
+      <path d="M-61 107l18-15 11 8v12l-29 1zm33-5 9-7 6 3 12-15v28l-27 1zM4 86l10 12 6-4 14 9v7l-30 1z"
+            fill="#91aca7" opacity=".36"/>
+      <path d="M-17 100-1 83l-5 11-2-2zm21-14 9 11-6-4-3 2z" fill="#ffeacb" opacity=".64"/>
+      <path d="M-62 112l17-10 13 6v4zm34-5 27-9v13l-27 1zm32-8 29 10-29 2z" fill="#152e32"/>
       <path d="m45 71 12 1 1 18-13 12z" fill="#ffd7a3" opacity=".7"/>
       <path d="m-55 134 94-2 20-8-5 9-16 9-82 2z" fill="#b63621"/>
       <path d="m-47 143 84-2 14-6-7 7-12 4-75 1z" fill="#11272a"/>
@@ -59,7 +64,8 @@
     {% for i in range(72) %}
     <circle cx="{{ (i*251 + i*i*7)%900 }}" cy="{{ (i*i*113 + i*11)%370 }}" r=".{{ 4 + i%6 }}" opacity=".{{ 3 + i%7 }}"/>
     {% endfor %}
-    <path d="m346 144 1 5 5 1-5 1-1 5-1-5-5-1 5-1zm366 62 1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/>
+    <path class="star" d="m346 144 1 5 5 1-5 1-1 5-1-5-5-1 5-1z"/>
+    <path class="star" d="M712 206l1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/>
   </g>
   <circle cx="553" cy="302" r="77" fill="var(--disc)"/>
   <g class="clouds" fill="var(--cloud)" opacity=".48">
@@ -89,6 +95,9 @@
   <path fill="var(--hill)" d="M0 725V519L88 547 122 571 158 580 222 619 300 634 339 660 415 683 545 690 695 631 847 561 900 495V775Z"/>
   <path fill="var(--forest)" d="M900 466 848 493 802 529 770 542 736 584 705 591 662 626 590 643 558 661 462 685 419 711 391 736H900Z"/>
   <path fill="url(#water)" d="M0 705H900V1000H0Z"/>
+  <!-- The banks break up the reflection of the far hills. -->
+  <path fill="var(--forest)" opacity=".24" d="M294 708h113l-21 4 25 3-74 5zm296 0h-71l-29 4 21 3-34 3 63 8-46 5 95 3zM185 730l202-6-38 7 26 1-75 4 35 2-147 5zM723 730l-213 5 80 4-38 2 160 6z"/>
+  <path fill="var(--forest)" opacity=".28" d="M267 747l50-3 17 2zm32 4 23-2 17 1zm246-3 34-1 48 4z"/>
   <g fill="var(--ice)" opacity=".65">
     <path d="M322 707h275l-64 4-45 2-47 6 41 2 18 4-162 3 45-4-15-4 64-9z"/>
     <path class="glint" d="M406 749l150-3-91-2z"/>
@@ -97,6 +106,29 @@
     <path class="glint" d="M435 781l40-2 61 2z"/>
   </g>
   <path fill="var(--forest)" d="M0 573 63 593 118 638 207 662 251 685 316 706 403 722 225 732 0 756Z"/>
+  <!-- A small refuge on the left promontory. -->
+  <g transform="translate(291 701)">
+    <g fill="var(--woods)">
+      <use href="#fir" transform="translate(-36 -69) scale(.64)"/>
+      <use href="#fir" transform="translate(-24 -53) scale(.5)"/>
+      <use href="#fir" transform="translate(43 -27) scale(.38)"/>
+      <use href="#fir" transform="translate(51 -16) scale(.27)"/>
+      <path d="M-52 -10-15-4 37 0 65 15-2 12Z"/>
+    </g>
+    <g stroke="var(--ice)" stroke-linecap="round" fill="none">
+      <path class="chimney-wisp" opacity=".45" d="M17-35q5-6 0-11t5-10" stroke-width="2.5"/>
+      <path class="chimney-wisp" opacity=".24" d="M22-50q5-5 12-7t8-8" stroke-width="4"/>
+    </g>
+    <path fill="var(--front)" d="M-16 0v-17L-4-29l14 13v16zm26 0v-18h22V0zm5-21v-13h5v13z"/>
+    <path fill="#ad5538" d="m-5-30 25 1 17 14-27-1z"/>
+    <path stroke="var(--ice)" fill="none" stroke-width="2" d="m-20-14 15-16 16 15m-16-15 25 1"/>
+    <path fill="var(--windows)" d="M-10-13h5v7h-5zm9 0h5v7h-5zm15 0h5v7h-5zm9 0h5v7h-5zM-5-22h3v3h-3z"/>
+    <path fill="var(--near)" d="m-26 0 59-2 5 5-29 2z"/>
+  </g>
+  <g class="night-sky" fill="#ffd7a2">
+    <path d="M343 707h3v3h-3zm12 2h2v2h-2zm8 4h3v2h-3zm-135-40h3v2h-3zm-9-3h2v2h-2z"/>
+    <path d="M337 732h24l-15 2zm9 6h12l-14 2z" opacity=".7"/>
+  </g>
   <path fill="var(--woods)" d="M900 537 729 634 660 692 544 724 501 735 703 739 900 818Z"/>
   <path fill="var(--woods)" d="M0 644 85 697 164 723 234 767 300 774 403 814 632 837 616 953H0Z"/>
   <g fill="var(--woods)">
