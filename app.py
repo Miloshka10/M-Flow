@@ -204,7 +204,9 @@ def render_page(html, title=None):
                    f'<script src="/static/auth.js?v={APPEARANCE_VERSION}" defer></script>'
                    if 'class="auth-page ' in html else '')
     if 'id="account-entry"' in html:
-        auth_assets += '<link rel="stylesheet" href="/static/account-entry.css?v=1">'
+        auth_assets += ('<link rel="stylesheet" href="/static/account-entry.css?v=2">'
+                        '<link rel="stylesheet" href="/static/login.css?v=4">'
+                        '<script defer src="/static/login-scene.js?v=3"></script>')
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
     dashboard_script = ('<script src="/static/dashboard.js?v=20261106-work" defer></script>'
                         if 'id="project-create"' in html and 'data-suite-dashboard' not in html else '')
@@ -232,7 +234,7 @@ def render_page(html, title=None):
         '<link rel="stylesheet" href="/static/graphics.css?v=20261015">'
         + workspace_styles +
         '<link rel="stylesheet" href="/static/navigation.css?v=20261123-classroom">'
-        '<link rel="stylesheet" href="/static/icon-symbols.css?v=20261211">'
+        '<link rel="stylesheet" href="/static/icon-symbols.css?v=20261212">'
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
         '<link rel="stylesheet" href="/static/interface.css?v=20261210-rubric">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">'
@@ -1089,7 +1091,7 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
 
     def password_control(name, autocomplete, repeat=False):
         input_id = 'auth-repeat-password' if repeat else 'auth-password'
-        label = 'Повторите пароль' if repeat else ('Пароль' if is_login else 'Придумайте пароль')
+        label = 'Повторите пароль' if repeat else 'Пароль'
         limits = ' minlength="8" maxlength="256"' if not is_login else ''
         hint = 'auth-password-hint' if not is_login and not repeat else None
         label_html = f'<label for="{input_id}">{label}</label>'
@@ -1097,12 +1099,12 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
             label_html = f'<div class="auth-label-row">{label_html}<a href="/forgot-password">Забыли пароль?</a></div>'
         return f'''
             <div class="access-field">{label_html}
-            <div class="auth-password-control">
+            <div class="auth-password-control entry-input">{icon("lock")}
                 <input id="{input_id}" name="{name}" type="password" autocomplete="{autocomplete}"{limits}{field_attributes(name, hint)} required>
                 <button class="auth-password-toggle" type="button" aria-controls="{input_id}" aria-pressed="false" aria-label="Показать {"повтор пароля" if repeat else "пароль"}" hidden>Показать</button>
             </div>
             {field_error(name)}
-            {'<small class="auth-hint" id="auth-password-hint">От 8 до 256 символов</small>' if not is_login and not repeat else ''}</div>
+            {'<small class="auth-hint" id="auth-password-hint">8–256 символов</small>' if not is_login and not repeat else ''}</div>
         '''
 
     error_title = 'Не удалось войти' if is_login else 'Не удалось создать аккаунт'
@@ -1116,16 +1118,16 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
     if is_login:
         form_fields = f"""
             <div class="access-field"><label for="auth-username">Логин</label>
-            <input id="auth-username" name="username" value="{username}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"{field_attributes('username')} required>
+            <div class="entry-input">{icon("profile")}<input id="auth-username" name="username" value="{username}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30"{field_attributes('username')} required></div>
             {field_error('username')}</div>
             {password_control('password', 'current-password')}
         """
         submit_label = "Попробовать снова" if error else "Войти"
     else:
         form_fields = f"""
-            <div class="access-field"><label for="auth-username">Придумайте логин</label>
-            <input id="auth-username" name="username" value="{username}" minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false"{field_attributes('username', 'auth-username-hint')} required>
-            <small class="auth-hint" id="auth-username-hint">От 3 до 30 символов</small>
+            <div class="access-field"><label for="auth-username">Логин</label>
+            <div class="entry-input">{icon("profile")}<input id="auth-username" name="username" value="{username}" minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false"{field_attributes('username', 'auth-username-hint')} required></div>
+            <small class="auth-hint" id="auth-username-hint">3–30 символов</small>
             {field_error('username')}</div>
             {password_control('password', 'new-password')}
             {password_control('repeat_password', 'new-password', repeat=True)}
@@ -1133,8 +1135,8 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
         submit_label = "Создать аккаунт"
         if is_teacher:
             form_fields = f'''<div class="access-field access-teacher-code"><label for="auth-teacher-code">Код регистрации учителя</label>
-                <input id="auth-teacher-code" type="password" name="teacher_code" autocomplete="off" maxlength="256"{field_attributes('teacher_code', 'auth-teacher-code-hint')} required>
-                <small class="auth-hint" id="auth-teacher-code-hint">Получите код лично у организатора M-Flow. Это не код подключения проекта.</small>{field_error('teacher_code')}</div>''' + form_fields
+                <div class="entry-input">{icon("key")}<input id="auth-teacher-code" type="password" name="teacher_code" autocomplete="off" maxlength="256"{field_attributes('teacher_code', 'auth-teacher-code-hint')} required></div>
+                <small class="auth-hint" id="auth-teacher-code-hint">Код выдаёт организатор M-Flow.</small>{field_error('teacher_code')}</div>''' + form_fields
     pending_label = 'Входим…' if is_login else 'Создаём аккаунт…'
     switch_text = 'Нет аккаунта?' if is_login else 'Уже есть аккаунт?'
     switch_mode = 'register' if is_login else 'login'
@@ -1144,10 +1146,10 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
         auth_form = '<p class="auth-intro">Регистрация учителей пока закрыта. За доступом обратитесь к организатору M-Flow.</p>'
 
     roles = (
-        ('student', student_url, 'Я ученик', icon('folder')),
-        ('teacher', teacher_url, 'Я учитель', icon('review')),
+        ('student', student_url, 'Я ученик', icon('groups')),
+        ('teacher', teacher_url, 'Я учитель', icon('teacher')),
     )
-    title = 'Вход в M-Flow' if is_login else 'Создать аккаунт'
+    title = 'Вход в кабинет' if is_login else 'Регистрация'
     html = render_template(
         'account_entry.html', role=role, roles=roles, mode=mode, form=auth_form, error=error_html,
         title=title, switch_text=switch_text, switch_label=switch_label, switch_url=f'{prefix}/{switch_mode}',
