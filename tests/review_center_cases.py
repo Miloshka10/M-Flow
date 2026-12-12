@@ -112,6 +112,29 @@ class ReviewCenterCases:
         return self.post('/teacher/review?work=' + work + suffix, data=dict(
             number='1', revision=str(revision), action=action, teacher_comment=comment))
 
+    def test_cabinet_review_advances_inside_real_filtered_queue(self):
+        self.seed_review_queue()
+        self.sign_in(1)
+        cabinet = self.client.get('/teacher?q=student&sort=newest').text
+        url = unescape(re.search(r'href="([^"]*work=stage-2-1#review-detail)"', cabinet).group(1))
+        self.assertIn('q=student', url)
+        self.assertIn('sort=newest', url)
+        self.assertIn('name="advance" value="1" checked', self.client.get(url).text)
+        invalid = self.post(url, data=dict(number='1', revision='1', action='return', teacher_comment=''))
+        self.assertEqual(invalid.status_code, 400)
+        self.assertIn('name="advance" value="1">', invalid.text)
+        response = self.post(url, data=dict(number='1', revision='1', action='return',
+                                            teacher_comment='Проверь вывод', advance='1'))
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlsplit(response.location).query)
+        self.assertEqual(query['work'], ['defense-1'])
+        self.assertEqual(query['sort'], ['newest'])
+        self.assertEqual(query['q'], ['student'])
+        following = self.client.get(response.location).text
+        self.assertNotIn('name="advance"', following)
+        self.assertIn('role="status"', following.split('id="review-detail"', 1)[1].split('id="detail-title"', 1)[0])
+        self.assertNotIn('work=stage-2-1', self.client.get('/teacher/review').text)
+
     def test_center_roles_scope_and_get_are_read_only(self):
         self.seed_review_queue()
         self.sign_in(1)

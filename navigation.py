@@ -45,6 +45,38 @@ def stage_result_target(target):
     return target + '-result' if target and re.fullmatch(r'(?:/project/[0-9]+/)?stages#stage-[1-5]', target) else target
 
 
+def center_url(params=None, work=None, page=None, detail=False):
+    values = {k: v for k, v in (params or {}).items() if v not in ('', None)}
+    if page is not None:
+        values['page'] = page
+    if work:
+        values['work'] = work
+    return '/teacher/review' + ('?' + urlencode(values) if values else '') + ('#review-detail' if detail else '')
+
+
+def stage_editor_url(project_id, number):
+    return f'/next/project/{project_id}?stage={number}'
+
+
+def project_step_url(project_id, step):
+    """Resolve the same primary action in the cabinet, classroom and project."""
+    target = stage_result_target(step['target'])
+    if not target:
+        return None
+    if target == '/supervision':
+        return f'/supervision?project={project_id}'
+    stage = re.fullmatch(r'stages#stage-([1-5])-result', target)
+    if stage and step['key'] == 'review':
+        return center_url(work=f'stage-{project_id}-{stage[1]}', detail=True)
+    if step['key'] == 'defense-review':
+        return center_url(work=f'defense-{project_id}', detail=True)
+    if stage and step['key'] in ('revise', 'ready', 'work', 'start', 'teacher-missing'):
+        return stage_editor_url(project_id, stage[1])
+    if target.startswith('/'):
+        return target
+    return f'/project/{project_id}' + (target if target.startswith('#') else '/' + target)
+
+
 def stage_feedback_url(project_id, number, decision_id):
     return f'/project/{project_id}/history?work=stage-{number}&entry={decision_id}#history-event-{decision_id}'
 

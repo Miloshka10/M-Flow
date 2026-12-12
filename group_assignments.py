@@ -10,9 +10,9 @@ from database import PostgresConnection, execute_schema_script, form_database_id
 from deadlines import business_today, deadline_info, format_timestamp, parse_deadline
 from grading import MAX_SCORE, load_scores, summarize
 from interface import icon
-from learning_groups import _lock, group_for
+from learning_groups import VIEWS, _lock, group_for
 from material_links import safe_web_url
-from navigation import bounded_page, page_links, stage_result_target
+from navigation import bounded_page, page_links, project_step_url
 from project_rules import create_owned_project, has_project_teacher
 from project_stages import get_stages, stage_summary, stages_from_rows
 from project_workspace import next_step
@@ -119,15 +119,26 @@ def classroom_context(conn, user, args):
         page = bounded_page(args.get('class_page', '1'))
         if page > 1:
             params['class_page'] = page
+    elif args.get('roster') == '1':
+        params['roster'] = 1
+        view = args.get('class_view', 'all')
+        if view in VIEWS:
+            params['class_view'] = view
+        params['class_page'] = bounded_page(args.get('class_page', '1'))
+        params['class_q'] = args.get('class_q', '').strip()[:100]
     return dict(group=group, assignment=assignment, params=params)
 
 
 def classroom_return_url(context):
     group_id = context['group']['id']
     assignment = context['assignment']
-    if not assignment:
-        return f'/groups/{group_id}'
     params = context['params']
+    if not assignment:
+        if params.get('roster'):
+            query = urlencode({key: params['class_' + key] for key in ('view', 'page', 'q')
+                               if params.get('class_' + key)})
+            return f'/groups/{group_id}?{query}#class-roster'
+        return f'/groups/{group_id}'
     query = urlencode({key: params['class_' + key] for key in ('view', 'page') if 'class_' + key in params})
     return f'/groups/{group_id}/assignments/{assignment["id"]}' + (f'?{query}' if query else '') + '#class-progress'
 
@@ -325,7 +336,7 @@ def classroom_overview(conn, group):
             <a href="{target}?view=to_grade#class-progress">К оцениванию: {counts["to_grade"]}</a>
             <a href="{target}?view=published#class-progress">Оценки опубликованы: {counts["published"]}</a></nav>'''
     return f'''<section class="group-panel" aria-labelledby="classroom-overview"><h2 id="classroom-overview">Обзор класса</h2>
-        <nav class="group-actions" aria-label="Рабочее место класса">{issue}
+        <nav class="group-actions class-desk" aria-label="Рабочее место класса">{issue}
             <a href="{base}">Открыть задания группы</a>
             <a href="{review}">На проверке: {pending}</a>
             <a href="{base}?mode=results">Результаты по заданиям</a>
@@ -376,12 +387,7 @@ def student_assignment(conn, user, group, assignment, row, token):
         published = conn.execute("""SELECT 1 FROM project_assessments
             WHERE project_id=? AND student_id=? AND state='published' LIMIT 1""", (pid, user['id'])).fetchone() is not None
         step = next_step(get_stages(conn, pid), 'student', True, active_teacher, defense_for(conn, pid), published)
-        target = step['target']
-        if not target:
-            target = base
-        elif not target.startswith('/'):
-            target = base + (target if target.startswith('#') else '/' + target)
-        target = stage_result_target(target)
+        target = project_step_url(pid, step) or base
         pending = conn.execute("""SELECT 1 FROM supervision_requests WHERE project_id=? AND owner_id=?
             AND target_id=? AND state='pending' AND expires>?""",
             (pid, user['id'], group['teacher_id'], int(time.time()))).fetchone()

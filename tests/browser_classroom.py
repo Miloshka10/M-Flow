@@ -107,7 +107,8 @@ def exercise(browser, base):
     teacher.get_by_role('button', name='Войти', exact=True).click()
     expect(teacher.get_by_role('heading', name='Кабинет учителя')).to_be_visible()
     expect(teacher.locator('main a[href="/teacher/review"]:visible').first).to_be_visible()
-    teacher.goto(base + '/groups')
+    teacher.get_by_role('link', name='Создать класс', exact=True).click()
+    expect(teacher.locator('#new-group input[name=name]')).to_be_visible()
     new_group = teacher.locator("details.ds-group-form")
     if not new_group.locator("input[name=name]").is_visible():
         new_group.locator("summary").click()
@@ -127,7 +128,8 @@ def exercise(browser, base):
     expect(teacher.get_by_role('heading', name='Прогресс класса')).to_be_visible()
 
     login(student, base + '/login', 'student-smoke')
-    student.goto(base + '/groups')
+    student.get_by_role('link', name='Ввести код группы').click()
+    expect(student.locator('#group-code input[name=code]')).to_be_visible()
     join_group = student.locator("details#group-code")
     if not join_group.locator("input[name=code]").is_visible():
         join_group.locator("summary").click()
@@ -157,6 +159,15 @@ def exercise(browser, base):
     teacher.get_by_role('button', name='Добавить критерий').click()
     expect(teacher.get_by_text(criterion, exact=True)).to_be_visible()
     editor_path = '/next' + project_path
+    student.goto(base + '/#my-projects')
+    expect(student.locator('.flow-planner')).to_be_hidden()
+    expect(student.locator('#my-projects input[type=search]')).to_be_in_viewport()
+    search = student.locator('#my-projects input[type=search]')
+    search.focus()
+    search.fill('Метеостанция')
+    search.press('Enter')
+    expect(search).to_have_value('Метеостанция')
+    expect(student.locator('#my-projects')).to_contain_text('Метеостанция')
     student.goto(base + editor_path)
     result_field = student.locator('textarea[name="result"]')
     evidence_note = student.locator('textarea[name^="evidence_note_"]')
@@ -231,8 +242,13 @@ def exercise(browser, base):
     remark = student.locator('#' + notice_target)
     expect(remark.get_by_text('Добавьте два замера и единицы измерения.', exact=True)).to_be_visible()
     expect(remark.get_by_text('Отправка №1', exact=False)).to_be_visible()
-    remark.get_by_role('link', name='К результату этапа').click()
-    expect(student.get_by_role('dialog').get_by_text('Добавьте два замера и единицы измерения.', exact=False)).to_be_visible()
+    resume = remark.get_by_role('link', name='К результату этапа')
+    resume.focus()
+    expect(resume).to_be_focused()
+    resume.press('Enter')
+    student.wait_for_url('**/next/project/*?stage=1')
+    assert '/next/project/' in student.url and 'stage=1' in student.url
+    expect(student.locator('.ln-stage-editor:visible')).to_contain_text('Добавьте два замера и единицы измерения.')
     note = 'Добавили три показания датчика A, единицы указаны в PDF.'
     student.get_by_label('Пояснение', exact=True).fill(note)
     student.get_by_label('Файлы для сдачи').set_input_files(

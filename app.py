@@ -48,7 +48,7 @@ from auth_security import reserve_supervision_attempt
 from learning_groups import (initialize_groups, create_group, preview_code as preview_group_code,
                              join_group, change_group, own_groups, group_for, roster,
                              render_groups, render_group, GROUPS_PAGE_SIZE)
-from teacher_queue import WORK_KINDS, WORK_SORTS, project_matches, queue_page, render_queue
+from teacher_queue import WORK_KINDS, WORK_SORTS, matches_focus, project_matches, queue_page, render_queue
 from dashboard_view import PROJECT_STATES, home_project_url, student_dashboard
 from design_suite import cabinet_shortcuts
 import group_assignments as assignments
@@ -238,7 +238,7 @@ def render_page(html, title=None):
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
         '<link rel="stylesheet" href="/static/interface.css?v=20261210-rubric">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">'
-           '<link rel="stylesheet" href="/static/flow.css?v=2">' if authenticated else '')
+           '<link rel="stylesheet" href="/static/flow.css?v=3">' if authenticated else '')
         + ('<script defer src="/static/flow.js?v=1"></script>' if 'class="flow-art"' in html else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -2749,11 +2749,10 @@ def notifications_page():
             return render_error_page('Некорректный адрес', 'Проверьте номер страницы уведомлений.', 400)
     with closing(get_db()) as conn:
         count, rows = notification_feed(conn, user['id'], before, limit=31)
+        # The full inbox includes muted events. The bell always respects preferences.
+        header = render_header(user, notification_feed(conn, user['id'], bell=True))
     older = (f'<a class="action-link" href="/notifications?before={rows[29]["id"]}">Более ранние</a>'
              if len(rows) > 30 else '')
-    # The first page already contains the latest header items. Reuse only within
-    # this response; older pages must still fetch the latest items for the bell.
-    header = render_header(user, (count, rows[:12]) if before is None else None)
     return render_page(PAGE_STYLE + f'''<div class="container">{header}
         <main class="notifications-page"><div class="notification-heading"><div><h1>Уведомления</h1><p>Непрочитанных: {count}</p></div>
         <form method="post" action="/notifications/read-all">{csrf_input()}
@@ -2853,7 +2852,8 @@ def learning_groups_page():
         archived = int(request.method == 'GET' and request.args.get('archive') == '1')
         page = bounded_page(request.args.get('page', '1')) if request.method == 'GET' else 1
         groups = own_groups(conn, user, archived, GROUPS_PAGE_SIZE + 1, (page - 1) * GROUPS_PAGE_SIZE)
-        body = render_groups(groups[:GROUPS_PAGE_SIZE], user, csrf_token(), preview, form_open=bool(error or preview),
+        body = render_groups(groups[:GROUPS_PAGE_SIZE], user, csrf_token(), preview, form_open=bool(error or preview or
+                                 request.args.get('create' if user['role'] == 'teacher' else 'join') == '1'),
                              archived=archived, page=page, more=len(groups) > GROUPS_PAGE_SIZE)
     return render_collaboration_page(user, 'Учебные группы', body, error=error, status=status,
                                      back_url='/teacher' if user['role'] == 'teacher' else '/',
@@ -3218,7 +3218,7 @@ def project_work_history(project_id):
             ids = [row['id'] for row in history['items'] if row['kind'] == 'stage' and row['event'] == 'submit']
             history['analyses'] = submission_analysis.saved_reports(conn, ids, user['id'])
         history['criterion_notes'] = project_criteria.history_notes(conn, [row['id'] for row in history['items']])
-        body = render_history(project_id, history, work)
+        body = render_history(project_id, history, work, student=user['role'] == 'student')
     finally:
         conn.close()
     return render_collaboration_page(user, f'История работ · {name}', body, project_id)
@@ -3610,11 +3610,13 @@ def project_assessment(project_id):
         <script src="/static/assessment.js?v=2"></script>'''), status
 
 
-def build_teacher_overview(teacher):
+def build_teacher_overview(teacher, *, cabinet=False):
     today = business_today()
     with closing(get_db()) as conn:
         overview = load_teacher_projects(conn, teacher['id'], today, cabinet=True, reports=True)
         load_attention(conn, teacher['id'], overview, today)
+        if cabinet:
+            return overview, own_groups(conn, teacher, archived=0, limit=3), notification_feed(conn, teacher['id'], bell=True)
         return overview
 
 
@@ -3635,6 +3637,13 @@ def render_teacher_project(project):
                      "done": "Задачи завершены", "normal": "Всё по плану", "empty": "Нет задач"}
     health = project["health"]
     stage = project["current_stage"]
+    decision = ''
+    if project['needs_review']:
+        key = (f'stage-{project["id"]}-{stage["number"]}' if stage and stage['state'] == 'review'
+               else f'defense-{project["id"]}')
+        decision = f'<a class="teacher-board-link" href="{review_center.center_url(work=key, detail=True)}">Проверить работу {icon("arrow")}</a>'
+    elif project['defense']['state'] == 'accepted':
+        decision = f'<a class="teacher-board-link" href="/project/{project["id"]}/assessment">К оценкам {icon("assessment")}</a>'
     stage_note = (f'Текущий этап {stage["number"]}: {escape(stage["title"])} · {stage_label(stage)}'
                   if stage else 'Все пять этапов приняты учителем')
     ownership_form = ''
@@ -3700,7 +3709,7 @@ def render_teacher_project(project):
                 <p class="teacher-project-meta">Принято {project["completed_stages"]} из 5 этапов · Готово {counts["done"]} из {project["total"]} задач</p>
             </div>
             <div class="teacher-project-actions">
-                <span class="teacher-health {health}">{health_labels[health]}</span>
+                <span class="teacher-health {health}">{health_labels[health]}</span>{decision}
                 <a href="/project/{project["id"]}" class="teacher-board-link">Открыть проект {icon('arrow')}</a>
             </div>
         </div>
@@ -3741,6 +3750,8 @@ def teacher_review_center():
         params['kind'] = 'all'
     if params['sort'] not in review_center.SORTS:
         params['sort'] = 'oldest'
+    if request.args.get('focus') in ('attention', 'overdue', 'review', 'done'):
+        params['focus'] = request.args['focus']
     raw_project = request.args.get('project', '')
     project_id = None
     if raw_project:
@@ -3781,13 +3792,15 @@ def teacher_review_center():
                 return render_error_page('Нет доступа', 'Работа недоступна вашему аккаунту.', 403)
         reports = params['kind'] == 'report'
         projects = load_teacher_projects(conn, user['id'], business_today(),
+            cabinet=params.get('focus') in ('attention', 'overdue', 'done'),
             reports=reports or key.startswith('report-'),
             report_project=project_id if reports and not key else selected_pid if not reports else None,
             project_scope=project_scope)
+        eligible_projects = [p for p in projects if matches_focus(p, params.get('focus', 'all'))]
         metadata = (review_center.submission_index(conn, user['id'], project_scope)
                     if not reports or (key and not key.startswith('report-')) else {})
-        queue = review_center.inbox(projects, metadata, params['kind'], params['sort'], page,
-                                    params['q'].casefold(), project_id)
+        queue = review_center.inbox(eligible_projects, metadata, params['kind'], params['sort'], page,
+                                    params['q'].casefold(), project_id, locate=key)
         params['page'] = queue['page']
         # Explicit deep links stay stable even when filters or pagination change.
         selected = (next((item for p in projects if p['id'] == selected_pid
@@ -3808,6 +3821,8 @@ def teacher_review_center():
                     else:
                         message = change_defense(conn, selected['project_id'], user, request.form)
                     flash(message)
+                    if request.form.get('advance') == '1' and queue['following'] and not reports:
+                        return redirect(review_center.center_url(params, queue['following'], detail=True))
                     return redirect(review_center.center_url(params) + '#review-inbox')
                 except ValueError as exc:
                     error, status = str(exc), 400
@@ -3868,14 +3883,14 @@ def teacher_review_center():
                 submission_analysis.save_report(conn, history_id, user['id'], model, report)
                 conn.commit()
                 return redirect(review_center.center_url(params, key) + '#submission-analysis')
-    body = review_center.render_center(projects, queue, selected, record, context, params,
-                                      csrf_token(), connections, bool(key), error, submitted, source=source)
+    messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(text)}</div>' for category, text in get_flashed_messages(with_categories=True))
+    body = review_center.render_center(eligible_projects, queue, selected, record, context, params,
+                                      csrf_token(), connections, bool(key), error, submitted, source=source, messages=messages)
     # If the item left the queue, keep a stale comment visible without a new form.
     if error and not selected:
         body = f'<p class="error" role="alert">{escape(error)}</p><aside class="rc-comment"><h2>Ваш комментарий не сохранён</h2><p class="rc-result">{escape(request.form.get("teacher_comment", ""))}</p></aside>' + body
-    messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(text)}</div>' for category, text in get_flashed_messages(with_categories=True))
     return render_page(PAGE_STYLE + project_criteria.STYLE + '<link rel="stylesheet" href="/static/review-center.css?v=review-desk">'
-                       + f'<div class="container workspace">{render_header(user)}<main class="review-center">{messages}{body}</main></div>',
+                       + f'<div class="container workspace">{render_header(user)}<main class="review-center">{body}</main></div>',
                        title='Центр проверки · M-Flow'), status
 
 
@@ -3892,7 +3907,7 @@ def teacher_cabinet():
             403
         )
 
-    overview = build_teacher_overview(user)
+    overview, classes, bell = build_teacher_overview(user, cabinet=True)
 
     query = request.args.get("q", "").strip()[:100]
     focus = request.args.get("focus", "all")
@@ -3922,10 +3937,7 @@ def teacher_cabinet():
         project for project in overview
         if project_matches(project, query_folded)
         and (project_id is None or project['id'] == project_id)
-        and (focus == "all" or (focus not in ('done', 'review') and project["health"] == focus)
-             or focus == 'done' and project['total'] > 0 and project['counts']['done'] == project['total']
-             or focus == 'review' and project['needs_review']
-             or focus == "attention" and bool(project["attention"]))
+        and matches_focus(project, focus)
     ]
     queue = queue_page(visible_projects, kind, sort, page, query_folded)
     project_rows, project_page_number, project_pages = paginate_projects(visible_projects, request.args.get('project_page', '1'))
@@ -4008,6 +4020,18 @@ def teacher_cabinet():
     review_count = sum(bool(p['current_stage'] and p['current_stage']['state'] == 'review')
                        + bool(p['defense_state'] == DEFENSE_STATES['submitted']) for p in overview)
 
+    class_links = ''.join(
+        f'<a href="/groups/{group["id"]}">{icon("groups")}<span>{escape(group["name"])}</span>'
+        f'<small>Учеников: {group["members"]}</small>{icon("arrow")}</a>' for group in classes)
+    class_desk = (f'<section class="teacher-classes" aria-label="Мои классы"><header><h2>Мои классы</h2>'
+                  f'<a href="/groups">Все группы {icon("arrow")}</a></header><div>{class_links}</div></section>'
+                  if classes else '')
+    if review_count:
+        primary = f'<a class="btn" href="/teacher/review">{icon("review")} Проверить работы</a>'
+    elif classes:
+        primary = f'<a class="btn" href="/groups/{classes[0]["id"]}">{icon("groups")} Открыть класс</a>' if len(classes) == 1 else f'<a class="btn" href="/groups">{icon("groups")} Мои классы</a>'
+    else:
+        primary = f'<a class="btn" href="/groups?create=1#new-group">{icon("plus")} Создать класс</a>'
     return render_page(
         PAGE_STYLE
         + TEACHER_STYLE
@@ -4015,17 +4039,18 @@ def teacher_cabinet():
         + '<link rel="stylesheet" href="/static/project-list.css?v=1">'
         + f"""
         <div class="container workspace teacher-workspace">
-            {render_header(user)}
+            {render_header(user, bell)}
             <main>
                 <section class="teacher-hero workspace-hero">
                     <canvas class="flow-art" aria-hidden="true"></canvas>
                     <h1>Кабинет учителя</h1>
-                    {('<a class="btn" href="/teacher/review">' + icon('review') + ' Проверить работы</a>') if review_count else ''}
-                    <a class="{'action-link' if review_count else 'btn'}" href="/supervision">{icon('link')} Подключить проект</a>
+                    {primary}
+                    <a class="action-link" href="/supervision">{icon('link')} Подключить проект</a>
                 </section>
-                {messages}
+                {messages}{class_desk}
+                <div class="teacher-activity" {'hidden' if not overview else ''}>
                 <div class="t-stats">
-                    <a class="t-stat" href="/teacher#review-queue"><strong data-review-count="{review_count}">{review_count}</strong><span>На проверке</span></a>
+                    <a class="t-stat" href="/teacher/review"><strong data-review-count="{review_count}">{review_count}</strong><span>На проверке</span></a>
                     <a class="t-stat" href="/teacher#teacher-projects"><strong>{len(overview)}</strong><span>Проектов</span></a>
                     <div class="t-stat"><strong>{len(student_ids)}</strong><span>Учеников</span></div>
                     <a class="t-stat {overdue_class}" href="/teacher?focus=overdue#task-attention"><strong>{overdue_tasks}</strong><span>Задач просрочено</span></a>
@@ -4050,6 +4075,7 @@ def teacher_cabinet():
                 <div class="teacher-dashboard-grid">
                     <section class="teacher-panel review-panel" id="review-queue"><h2>Очередь работ</h2>{queue_html}</section>
                     <section class="teacher-panel" id="task-attention"><h2>{attention_title}</h2>{attention_html}</section>
+                </div>
                 </div>
                 {cabinet_shortcuts(teacher=True)}
                 <details class="ds-teacher-projects" id="teacher-projects"

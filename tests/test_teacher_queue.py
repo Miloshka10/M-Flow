@@ -10,7 +10,7 @@ class QueueDateTests(unittest.TestCase):
                        state='review', revision=1, updated_at='2026-11-06 09:00:00'), defense={}, reports=[])
         html = render_queue(queue_page([project]), {})
         self.assertNotIn('ds-queue-material', html)
-        self.assertIn('class="btn" href="/project/2/stages#stage-1-result"', html)
+        self.assertIn('class="btn" href="/teacher/review?work=stage-2-1#review-detail"', html)
         project['current_stage'] = None
         project['reports'] = [dict(task_title='Task', task_id=10, report=dict(id=20, username='Student',
                               created_at='2026-11-06 09:00:00', body='Report <script>'))]
@@ -19,6 +19,14 @@ class QueueDateTests(unittest.TestCase):
         self.assertIn('Отчёт и команда', html)
         self.assertIn('Report &lt;script&gt;', html)
         self.assertIn('решение не требуется', html)
+
+    def test_direct_link_locates_later_page_and_wraps_only_in_filtered_queue(self):
+        projects = [dict(id=i, name='Project', students=[], current_stage=dict(number=1, title='Topic',
+                    state='review', revision=1), defense={}, reports=[]) for i in range(1, 23)]
+        result = queue_page(projects, locate='stage-22-1')
+        self.assertEqual(result['page'], 2)
+        self.assertEqual(result['following'], 'stage-1-1')
+        self.assertIsNone(queue_page(projects, query='absent', locate='stage-22-1')['following'])
 
     def test_utc_and_offset_dates_sort_as_same_instant(self):
         self.assertEqual(sent_date('2026-01-01 12:00:00'), sent_date('2026-01-01T15:00:00+03:00'))

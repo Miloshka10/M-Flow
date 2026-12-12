@@ -1,6 +1,6 @@
 """Bounded, read-only projection of existing results on the student's home page."""
 from interface import icon
-from navigation import stage_result_target
+from navigation import project_step_url, stage_editor_url
 from ui_components import state_badge
 from collections import defaultdict
 from html import escape
@@ -192,13 +192,14 @@ def render_results(result, params, projects):
     html = f'''<section id="student-results" class="student-results" aria-labelledby="results-title">
         <div class="section-title"><div><span class="eyebrow">ОБРАТНАЯ СВЯЗЬ И СЛЕДУЮЩИЙ ШАГ</span>
         <h2 id="results-title">Мои результаты</h2></div></div>
-        <p class="t-muted">Доработать: {counts.get('revision', 0)} · На проверке: {counts.get('review', 0)} · Принято: {counts.get('accepted', 0)} · Личных оценок: {counts.get('grade', 0)}</p>
+        <div class="result-controls"{' hidden' if not projects else ''}><p class="t-muted">Доработать: {counts.get('revision', 0)} · На проверке: {counts.get('review', 0)} · Принято: {counts.get('accepted', 0)} · Личных оценок: {counts.get('grade', 0)}</p>
         <form class="results-filters" method="get" action="/#student-results">
             {focus_field}
             <label>Проект<select name="result_project">{options}</select></label>
             <label>Состояние<select name="result_state">{states}</select></label>
             <button type="submit">Показать</button><a class="action-link" href="{reset}">Сбросить</a></form>
         <details class="results-help"><summary>О датах и состояниях</summary><p class="t-muted">Даты: Москва (UTC+3). У этапа после правок известна дата последнего обновления, а не отдельная дата прежней проверки. Отчёты находятся в задачах и не получают статус принятого этапа.</p></details>'''
+    html += '</div>'
     if not projects:
         html += f'<div class="results-empty"><h3>Пока нет проектов</h3><p>Создай проект — здесь появятся результаты и обратная связь учителя.</p><a class="action-link" href="#project-create" data-open-project>Создать первый проект {icon('arrow')}</a></div>'
     elif not result['total']:
@@ -221,7 +222,7 @@ def render_results(result, params, projects):
             pid, category, kind = item['project_id'], item['category'], item['kind']
             base = f'/project/{pid}'
             title = f'Этап {item["item_id"]}: {dict(STAGES)[item["item_id"]]}' if kind == 'stage' else 'Видеозащита' if kind == 'defense' else 'Твоя личная оценка'
-            href = f'{base}/stages#stage-{item["item_id"]}-result' if kind == 'stage' else f'{base}/defense' if kind == 'defense' else f'{base}/assessment'
+            href = stage_editor_url(pid, item['item_id']) if kind == 'stage' else f'{base}/defense' if kind == 'defense' else f'{base}/assessment'
             label = 'Опубликовано' if kind == 'grade' else 'Принято' if category == 'accepted' else STATES[category]
             comment = item['comment'] or ''
             feedback = ''
@@ -248,8 +249,7 @@ def render_results(result, params, projects):
                     feedback += '<p class="result-comment">' + escape(comment) + '</p>'
             teacher = f'<p class="t-muted">Учитель: {escape(item["teacher_name"])}</p>' if item['teacher_name'] and category != 'review' else ''
             step = result['steps'][pid]
-            target = stage_result_target(step['target'])
-            step_href = (base + target if target.startswith('#') else target if target.startswith('/') else f'{base}/{target}') if target else base
+            step_href = project_step_url(pid, step) or base
             step_link = (f'<a class="action-link" href="{step_href}">{step["action"] or "Открыть сводку проекта"} {icon('arrow')}</a>'
                          if step_href != href else '')
             action = 'Перейти к доработке' if category == 'revision' else 'Открыть результат' if kind != 'grade' else 'Посмотреть критерии и баллы'
