@@ -26,3 +26,5 @@ form .stage-files button.secondary {
   margin:0;
   font-size:13px;
 }
+
+.stage-files span small {display:block; font-size:13px; line-height:1.45; color:var(--mf-muted,currentColor); font-weight:400;}

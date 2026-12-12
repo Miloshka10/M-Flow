@@ -78,6 +78,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const item = document.createElement('div');
         const name = document.createElement('span');
         name.textContent = file.name;
+        const mode = document.createElement('small');
+        const ext = file.name.includes('.') ? file.name.split('.').pop().trim().toLowerCase() : '';
+        const text = upload.dataset.textTypes.split(' ').includes(ext);
+        const image = upload.dataset.imageTypes.split(' ').includes(ext);
+        mode.textContent = ext === 'pdf' ? 'ИИ · текст или распознавание скана'
+          : image ? 'ИИ · попытка распознать текст'
+          : text ? 'ИИ · извлечение текста' : 'Только скачивание учителем';
+        name.append(mode);
         item.append(name);
         if (editable) {
           const remove = fileButton('Убрать', () => {

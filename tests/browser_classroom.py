@@ -28,12 +28,13 @@ def classroom_server():
         'M_FLOW_TEACHER_USER': '',
         'M_FLOW_TEACHER_PASSWORD': '',
     }):
+        if os.environ.get('M_FLOW_TEST_OLLAMA') != '1':
+            os.environ.update(M_FLOW_OLLAMA_MODEL='browser-test', M_FLOW_REVIEW_PROVIDER='ollama')
         import app
-        app.app.config.update(SESSION_COOKIE_SECURE=False)
+        app.app.config.update(SESSION_COOKIE_SECURE=False, TEACHER_REGISTRATION_CODE='browser-only-registration-code')
         with closing(app.get_db()) as conn:
             password = generate_password_hash('browser-smoke-password')
             conn.executemany('INSERT INTO users(username,password,role) VALUES(?,?,?)', [
-                ('teacher-smoke', password, 'teacher'), ('student-smoke', password, 'student'),
                 ('outside-smoke', password, 'teacher'),
             ])
             conn.commit()
@@ -85,6 +86,23 @@ def exercise(browser, base):
     outsider = browser.new_page()
     for page in (teacher, student, outsider):
         page.set_default_timeout(8000)
+    # Registration itself is part of the end-to-end rehearsal.
+    for role, username, landing in [('teacher', 'teacher-smoke', '/teacher'), ('student', 'student-smoke', '/')]:
+        signup = browser.new_page(viewport={'width': 390, 'height': 844})
+        signup.goto(base + ('/teacher/register' if role == 'teacher' else '/register'))
+        if role == 'teacher':
+            signup.locator('#auth-teacher-code').fill('browser-only-registration-code')
+        signup.locator('#auth-username').fill(username)
+        signup.locator('#auth-password').fill('browser-smoke-password')
+        signup.locator('#auth-repeat-password').fill('browser-smoke-password')
+        signup.get_by_role('button', name='Создать аккаунт').click()
+        signup.wait_for_url(base + landing, timeout=8000)
+        signup.close()
+    print('PASS: new teacher and student registered through the public forms.')
+    teacher.goto(base + '/teacher/login')
+    teacher.get_by_role('link', name='Забыли пароль?').click()
+    expect(teacher.locator('#account-entry .cableway')).to_be_visible()
+    expect(teacher.locator('#account-entry .brand')).to_have_attribute('href', '/teacher/login')
     teacher.goto(base + '/login')
     expect(teacher.locator('.scene-toggle')).to_have_count(0)
     teacher.emulate_media(reduced_motion='reduce')
@@ -192,6 +210,8 @@ def exercise(browser, base):
     assert urlsplit(student.url).path == editor_path
     student.get_by_label('Файлы для сдачи').set_input_files(
         [{'name': 'measurements.txt', 'mimeType': 'text/plain', 'buffer': b'Measurement v1'}, rich_test_uploads()[0]])
+    expect(student.locator('.stage-files')).to_contain_text('текст или распознавание скана')
+    expect(student.locator('.stage-files')).to_contain_text('извлечение текста')
     evidence_file = student.get_by_label('Файл для критерия')
     evidence_file.select_option(label='report.pdf')
     student.get_by_role('button', name='Убрать measurements.txt').click()
@@ -216,7 +236,9 @@ def exercise(browser, base):
     preview.value.close()
     with teacher.expect_popup() as marked:
         teacher.get_by_role('link', name='Посмотреть report.pdf в новой вкладке').click()
+    expect(marked.value.locator('[data-pin-help]')).to_be_visible(timeout=12000)
     marked.value.locator('#material-sheet img').click(position={'x': 40, 'y': 80})
+    expect(marked.value.locator('#draft-pin')).to_be_visible()
     marked.value.get_by_label('Замечание', exact=True).fill('Подпиши оси графика')
     marked.value.get_by_role('button', name='Отправить замечание').click()
     expect(marked.value.locator('.material-note')).to_contain_text('Подпиши оси графика')
@@ -263,12 +285,13 @@ def exercise(browser, base):
     submit_stage(student, 'Средняя температура 20 градусов Цельсия', revision=True)
     teacher.goto(assignment_url)
     if real_analysis:
-        import subprocess
         teacher.get_by_role('checkbox', name='Разобрать · student-smoke').check()
         teacher.get_by_role('button', name='Разобрать выбранные сдачи').click()
-        expect(teacher.get_by_text('В очереди', exact=True)).to_be_visible()
-        subprocess.run([sys.executable, str(ROOT / 'class_analysis.py'), '--once'], check=True, timeout=180)
-        teacher.get_by_role('link', name='Обновить статусы').click()
+        for attempt in range(90):
+            if teacher.get_by_text('Разбор готов', exact=True).count():
+                break
+            teacher.wait_for_timeout(2000)
+            teacher.get_by_role('link', name='Обновить статусы').click()
         expect(teacher.get_by_text('Разбор готов', exact=True)).to_be_visible()
     teacher.get_by_role('link', name='Открыть сдачу').click()
     expect(teacher.locator('[data-version="current"]').get_by_text('Средняя температура 20 градусов Цельсия')).to_be_visible()
@@ -293,19 +316,22 @@ def exercise(browser, base):
         assert event.value.path().read_bytes() == files[1]['buffer']
         review_path = teacher.url
     if not real_analysis:
-        # Exercise the actual review form on CI without a model service.
-        import app
-        from submission_analysis import save_report
-        with closing(app.get_db()) as conn:
-            submission = conn.execute("""SELECT MAX(id) FROM work_history WHERE project_id=?
-                AND kind='stage' AND number=1 AND event='submit'""", (int(project_path.split('/')[-1]),)).fetchone()[0]
-            reviewer = conn.execute("SELECT id FROM users WHERE username='teacher-smoke'").fetchone()[0]
-            save_report(conn, submission, reviewer, 'browser-test', dict(summary='Сводка', checks=[], files=[],
-                        recommendation='Сверить файл', suggestions=['Укажи единицы измерения.'],
-                        question='Как рассчитано среднее?'))
-            conn.commit()
-        teacher.reload()
-        comment = teacher.get_by_label('Комментарий ученикам')
+        from threading import Event
+        started, release = Event(), Event()
+        def demo_review(*args, **kwargs):
+            started.set()
+            assert release.wait(12)
+            return dict(summary='Сводка', checks=[], files=[], recommendation='Сверить файл',
+                        suggestions=['Укажи единицы измерения.'], question='Как рассчитано среднее?')
+        with patch('submission_analysis.analyze', side_effect=demo_review):
+            teacher.get_by_role('button', name='Запустить ИИ-разбор').click()
+            expect(teacher.locator('[data-analysis-pending]')).to_be_visible()
+            assert started.wait(5)
+            comment = teacher.get_by_label('Комментарий ученикам')
+            comment.fill('Мой черновик')
+            release.set()
+            expect(teacher.locator('#submission-analysis')).to_contain_text('Сводка', timeout=15000)
+            expect(comment).to_have_value('Мой черновик')
         def copy_feedback(text):
             return teacher.locator('#submission-analysis li').filter(has_text=text).get_by_role('button', name='В комментарий')
         use = copy_feedback('Укажи единицы измерения.')
@@ -359,6 +385,20 @@ def exercise(browser, base):
         expect(teacher.get_by_text(f'Готовый результат этапа {stage}', exact=True)).to_be_visible()
         teacher.get_by_role('button', name='Принять этап').click()
 
+    student.goto(base + project_path + '/preparation')
+    student.locator('#prep-problem').fill('Как сверить измерения?')
+    student.get_by_role('button', name='Репетиция с таймером').click()
+    dialog = student.get_by_role('dialog')
+    expect(dialog).to_contain_text('Как сверить измерения?')
+    dialog.get_by_role('button', name='Пауза').click()
+    dialog.get_by_role('button', name='Дальше').click()
+    expect(dialog.get_by_role('heading')).to_contain_text('2 / 5')
+    dialog.get_by_role('button', name='Назад').click()
+    student.keyboard.press('Escape')
+    expect(dialog).not_to_be_visible()
+    expect(student.locator('#prep-problem')).to_have_value('Как сверить измерения?')
+    student.get_by_role('button', name='Сохранить план').click()
+    expect(student.locator('#prep-problem')).to_have_value('Как сверить измерения?')
     student.goto(base + project_path + '/passport')
     sections = student.get_by_role('button', name='Разделы проекта')
     expect(sections).to_have_attribute('aria-expanded', 'false')
@@ -407,9 +447,15 @@ def exercise(browser, base):
     student.get_by_role('link', name='Посмотреть свои оценки').click()
     expect(student.get_by_text('Итого: 45 / 45 · Оценка: 5')).to_be_visible()
 
+    student.goto(base + project_path + '/finish')
+    expect(student.locator('.finish-summary')).to_contain_text('Проект завершён')
+    expect(student.locator('.finish-summary')).to_contain_text('45 / 45')
+    expect(student.locator('.finish-passport')).to_contain_text('Версия 2')
+    assert student.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
+    print('PASS: rehearsal timer, presentation notes and personal summary.')
     login(outsider, base + '/teacher/login', 'outside-smoke')
     assert outsider.goto(first_passport).status == 403
-    for path in (urlsplit(assignment_url).path, project_path, project_path + '/history', project_path + '/assessment'):
+    for path in (urlsplit(assignment_url).path, project_path, project_path + '/history', project_path + '/assessment', project_path + '/finish'):
         assert outsider.goto(base + path).status == 403, path
     if real_analysis:
         assert outsider.goto(review_path).status == 403

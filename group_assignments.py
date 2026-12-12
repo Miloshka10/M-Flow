@@ -304,9 +304,15 @@ def group_assignment_section(conn, group):
             f'<a href="/groups/{gid}/assignments">Открыть задания группы {icon("arrow")}</a></section>')
 
 
-def classroom_overview(conn, group):
+def classroom_overview(conn, group, *, empty=False):
     gid = group['id']
     base = f'/groups/{gid}/assignments'
+    issue = f'<a class="btn" href="{base}?create=1#new-assignment">{icon("plus")} Выдать задание</a>' if not group['archived'] else ''
+    if empty and not group['archived']:
+        existing = assignments_for(conn, gid, 3)
+        return (f'<section class="group-panel"><h2>Задания группы</h2>'
+                + (assignment_cards(gid, existing) if existing else '')
+                + f'<nav class="group-actions class-desk">{issue}<a href="{base}">Открыть задания группы</a></nav></section>')
     review = f'/teacher/review?group={gid}'
     upcoming = conn.execute("""SELECT id,title,due_on FROM group_assignments
         WHERE group_id=? AND due_on>=? ORDER BY due_on,id LIMIT 3""", (gid, business_today().isoformat())).fetchall()
@@ -320,7 +326,6 @@ def classroom_overview(conn, group):
             WHERE prior.project_id=s.project_id AND prior.number<s.number AND prior.state='done'))
         + (SELECT COUNT(*) FROM project_defenses d JOIN visible v ON v.id=d.project_id WHERE d.state='submitted') AS total""",
         (*class_params, group['teacher_id'])).fetchone()['total']
-    issue = f'<a class="btn" href="{base}?create=1#new-assignment">{icon("plus")} Выдать задание</a>' if not group['archived'] else ''
     deadlines = assignment_cards(gid, upcoming) if upcoming else '<p>Ближайших сроков нет.</p>'
     highlighted = upcoming[:1] or assignments_for(conn, gid, 1)
     snapshot = ''
@@ -467,7 +472,7 @@ def teacher_progress(group, assignment, rows, view, page, analysis_rows, token, 
                     if state:
                         has_status = True
                         actions.append(f'<span>{class_analysis.LABELS[state]}</span>')
-                    if model and state in (None, 'failed', 'stale'):
+                    if model and state in (None, 'failed', 'stale', 'interrupted', 'cancelled'):
                         selectable = True
                         actions.append(f'<label><input form="class-analysis" type="checkbox" name="history_id" '
                                        f'value="{job["history_id"]}"> Разобрать · {escape(row["username"])}</label>')
@@ -498,7 +503,12 @@ def teacher_progress(group, assignment, rows, view, page, analysis_rows, token, 
         refresh = f'<a href="{base}?view={view}&amp;page={page}#class-progress">Обновить статусы</a>'
         submit = ('<button name="action" value="queue_analysis">Разобрать выбранные сдачи</button>'
                   if selectable else '')
-        table += f'<form method="post" id="class-analysis">{hidden_token(token)}{submit} {refresh}</form>'
+        limit = ('Groq · GPT-OSS 120B · до 5 сдач одновременно' if model == submission_analysis.CLOUD_MODEL
+                 else 'Локальная модель · до 30 сдач за запуск')
+        details = f'<p>{limit}</p>{class_analysis.consent_field(model)}' if selectable else ''
+        table += f'<form method="post" id="class-analysis">{hidden_token(token)}{details}{submit} {refresh}</form>'
+    elif not model and any(row['work'] in analysis_rows for row in rows):
+        table += '<p>ИИ не настроен. Откройте сдачу для ручной проверки.</p>'
     return (f'<section class="group-panel" id="class-progress"><h2>Прогресс класса</h2>'
             f'<a class="action-link" href="{review_url}">Очередь задания: {review_count}</a>'
             f'<nav class="group-actions class-progress-links" aria-label="Статус работы">{groups}</nav>'
@@ -523,7 +533,7 @@ def render_assignment(conn, user, group, assignment, token, args, submitted=None
     jobs = class_analysis.available(conn, assignment['id'], user['id'])
     jobs_by_work = {f'stage-{pid}-{number}': job for (pid, number), job in jobs.items()}
     body += teacher_progress(group, assignment, rows, view, bounded_page(args.get('page', '1')),
-                             jobs_by_work, token, submission_analysis.configured_model())
+                             jobs_by_work, token, submission_analysis.review_model())
     if not group['archived']:
         opened = ' open' if submitted is not None else ''
         body += (f'<details class="group-panel"{opened}><summary>Изменить задание</summary>'

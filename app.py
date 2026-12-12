@@ -63,12 +63,12 @@ from interface import APPEARANCE_VERSION, access_footer, access_header, appearan
 from student_results import parameters as result_parameters, load_results, render_results, load_focus, load_project_states
 from grading import CRITERIA, GRADE_BANDS, MAX_SCORE, RUBRIC_VERSION, parse_scores, summarize, load_scores, assessment_version
 from project_stages import (initialize_stages, get_stages, stage_summary, stage_label,
-                            change_stage, render_stages, STAGE_DESCRIPTIONS, STATE_LABELS)
+                            change_stage, render_stages, STATE_LABELS)
 from teamwork import (initialize_teamwork, profile_for, save_profile, directory, invite_student,
                       respond_to_invitation, change_team, render_profile as render_skill_profile,
                       render_directory, render_team)
 from video_defense import initialize_defenses, defense_for, change_defense, render_defense, DEFENSE_STATES
-from defense_preparation import initialize_preparation, plan_for, save_plan, render_preparation
+from defense_preparation import initialize_preparation, plan_for, save_plan, render_preparation, render_finish
 from work_history import initialize_history, history_parameters, load_history, render_history
 from submission_attachments import (LIMIT_TEXT, REQUEST_SIZE, initialize_attachments, read_uploads,
                                     readable_attachment, attachment_metadata)
@@ -204,7 +204,7 @@ def render_page(html, title=None):
                    f'<script src="/static/auth.js?v={APPEARANCE_VERSION}" defer></script>'
                    if 'class="auth-page ' in html else '')
     if 'id="account-entry"' in html:
-        auth_assets += ('<link rel="stylesheet" href="/static/account-entry.css?v=2">'
+        auth_assets += ('<link rel="stylesheet" href="/static/account-entry.css?v=3">'
                         '<link rel="stylesheet" href="/static/login.css?v=4">'
                         '<script defer src="/static/login-scene.js?v=3"></script>')
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
@@ -212,7 +212,7 @@ def render_page(html, title=None):
                         if 'id="project-create"' in html and 'data-suite-dashboard' not in html else '')
     guard_script = '<script src="/static/form-guard.js?v=20261209-drafts" defer></script>' if ' data-guard-draft ' in html else ''
     if ' data-stage-draft=' in html:
-        guard_script += '<link rel="stylesheet" href="/static/stage-upload.css?v=1"><script src="/static/stage-upload.js?v=2" defer></script>'
+        guard_script += '<link rel="stylesheet" href="/static/stage-upload.css?v=2"><script src="/static/stage-upload.js?v=3" defer></script>'
     shell_scripts = ('<script src="/static/navigation.js?v=20261210-sections" defer></script>'
                      '<script src="/static/interface.js?v=20261115-panel" defer></script>'
                      + guard_script
@@ -238,7 +238,7 @@ def render_page(html, title=None):
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
         '<link rel="stylesheet" href="/static/interface.css?v=20261210-rubric">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">'
-           '<link rel="stylesheet" href="/static/flow.css?v=3">' if authenticated else '')
+           '<link rel="stylesheet" href="/static/flow.css?v=4">' if authenticated else '')
         + ('<script defer src="/static/flow.js?v=1"></script>' if 'class="flow-art"' in html else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -1096,7 +1096,7 @@ def render_auth_page(mode, error=None, role="student", field=None, *, login_hint
         hint = 'auth-password-hint' if not is_login and not repeat else None
         label_html = f'<label for="{input_id}">{label}</label>'
         if is_login and not repeat:
-            label_html = f'<div class="auth-label-row">{label_html}<a href="/forgot-password">Забыли пароль?</a></div>'
+            label_html = f'<div class="auth-label-row">{label_html}<a href="/forgot-password{"?role=teacher" if is_teacher else ""}">Забыли пароль?</a></div>'
         return f'''
             <div class="access-field">{label_html}
             <div class="auth-password-control entry-input">{icon("lock")}
@@ -1307,6 +1307,8 @@ def mail_limit(identity, purpose):
 
 
 def mail_response(title, intro, fields, button, error='', notice='', token_form=False, ready=True, status=200, state='form', login_url='/login'):
+    if request.endpoint == 'forgot_password' and request.args.get('role') == 'teacher':
+        login_url = '/teacher/login'
     html = mail_form(title, intro, fields, csrf_token(), button, error, notice, token_form, ready, state, login_url)
     response = app.make_response((render_page(html, title=title + ' · M-Flow'), status))
     response.headers['Referrer-Policy'] = 'no-referrer'
@@ -1340,7 +1342,7 @@ def forgot_password():
     email_value = escape(request.form.get('email', '')[:254], quote=True) if error else ''
     fields = f'''<div class="access-field"><label for="recover-name">Логин</label><input id="recover-name" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" value="{name_value}" required></div>
         <div class="access-field"><label for="recover-email">Подтверждённая почта</label><input id="recover-email" name="email" type="email" autocomplete="email" maxlength="254" value="{email_value}" required></div>'''
-    return mail_response('Восстановить доступ', 'Ссылка придёт только на почту, которую вы заранее подтвердили в профиле.', fields,
+    return mail_response('Восстановить доступ', 'Введите логин и почту, которую подтвердили в профиле.', fields,
                          'Отправить ссылку', error, notice, ready=bool(settings), status=status,
                          state='unavailable' if not settings else 'sent' if notice else 'form')
 
@@ -1370,7 +1372,7 @@ def reset_password_page():
                 error, status = str(exc), 400
     fields = token_field(raw if account_mail.TOKEN.fullmatch(raw) and error != account_mail.INVALID_TOKEN else '') + '''<fieldset data-token-actions class="access-token-actions"><div class="access-field"><label for="reset-password">Новый пароль</label><input id="reset-password" name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></div>
         <div class="access-field"><label for="reset-repeat">Повторите пароль</label><input id="reset-repeat" name="repeat_password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></div></fieldset>'''
-    response = mail_response('Новый пароль', 'Откройте ссылку из письма или вставьте код из него. Ссылка одноразовая и действует 20 минут.', fields,
+    response = mail_response('Новый пароль', 'Ссылка действует 20 минут. Выберите новый пароль от 8 символов.', fields,
                             'Сменить пароль', error=error, token_form=True, status=status,
                             state='throttled' if status == 429 else 'invalid' if error == account_mail.INVALID_TOKEN else 'form', ready=status != 429)
     if status == 429:
@@ -2915,7 +2917,7 @@ def learning_group_page(group_id):
             except PermissionError:
                 return render_error_page('Нет доступа', 'Вы больше не состоите в учебной группе.', 403)
             data = roster(conn, user, group, {})
-        overview = assignments.classroom_overview(conn, group) if data['teacher'] else assignments.group_assignment_section(conn, group)
+        overview = assignments.classroom_overview(conn, group, empty=not data['counts']['total']) if data['teacher'] else assignments.group_assignment_section(conn, group)
         body = render_group(conn, user, group, data, csrf_token(), code, overview)
     return render_collaboration_page(user, group['name'], body, error=error, status=status,
                                      back_url='/groups', back_label='Учебные группы')
@@ -2945,9 +2947,12 @@ def group_assignments_page(group_id, assignment_id=None):
                 elif assignment is not None and action == 'queue_analysis':
                     if user['role'] != 'teacher' or group['teacher_id'] != user['id']:
                         raise PermissionError('Проверка доступна учителю этой группы.')
-                    class_analysis.enqueue(conn, assignment_id, user['id'], request.form.getlist('history_id'),
-                                           submission_analysis.configured_model())
-                    flash('Выбранные сдачи поставлены в очередь разбора.')
+                    added = class_analysis.enqueue(conn, assignment_id, user['id'], request.form.getlist('history_id'),
+                                                   submission_analysis.review_model(), group_id=group_id,
+                                                   consent=request.form.get('cloud_consent') == '1')
+                    if not app.testing:
+                        class_analysis.wake(get_db)
+                    flash(f'Добавлено в очередь: {added}.' if added else 'Эти сдачи уже в очереди или проверены.')
                     return redirect(f'{base}/{assignment_id}?view=review#class-progress')
                 elif assignment is not None and action in ('create_project', 'link_project', 'propose'):
                     assignments.link_project(conn, user, group_id, assignment_id, request.form)
@@ -3291,6 +3296,18 @@ def project_passport_page(project_id, passport_id=None):
             data = json.loads(saved['snapshot'])
         body = project_passport.render(project_id, data, csrf_token(), user['role'] == 'student', history, page, saved)
     return render_collaboration_page(user, 'Паспорт проекта', body, project_id, error, status, active='passport')
+
+
+@app.get('/project/<int:project_id>/finish')
+@login_required
+def project_finish(project_id):
+    user = get_current_user()
+    name = get_project_name(project_id)
+    if name is None:
+        return render_error_page("Нет доступа", "Вы не участвуете в этом проекте.", 403)
+    with closing(get_db()) as conn:
+        body = render_finish(conn, project_id, user, get_stages(conn, project_id), defense_for(conn, project_id))
+    return render_collaboration_page(user, name, body, project_id)
 
 
 @app.route('/project/<int:project_id>/preparation', methods=['GET', 'POST'])
@@ -3738,6 +3755,21 @@ def render_teacher_project(project):
     """
 
 
+@app.get('/teacher/review/analysis/<int:history_id>')
+@login_required
+def review_analysis_status(history_id):
+    user = get_current_user()
+    if user['role'] != 'teacher' or not valid_database_id(history_id):
+        return jsonify(state='unavailable'), 403
+    with closing(get_db()) as conn:
+        if not submission_analysis.current_submission(conn, history_id, user['id']):
+            return jsonify(state='unavailable'), 404
+        state = class_analysis.state_for(conn, history_id, user['id'])
+    response = jsonify(state=state or 'unavailable')
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @app.route('/teacher/review', methods=['GET', 'POST'])
 @login_required
 def teacher_review_center():
@@ -3774,9 +3806,8 @@ def teacher_review_center():
         except ValueError as exc:
             return render_error_page('Некорректная ссылка', str(exc), 400)
     error, status, submitted = '', 200, None
-    analyze_request = request.method == 'POST' and request.form.get('action') == 'analyze'
+    analyze_request = request.method == 'POST' and request.form.get('action') in ('analyze', 'cancel_analysis', 'resume_analysis')
     model = submission_analysis.review_model()
-    analysis_inputs = None
     with closing(get_db()) as conn:
         try:
             classroom = assignments.classroom_context(conn, user, request.args)
@@ -3845,44 +3876,37 @@ def teacher_review_center():
             if history_id:
                 context['analysis_history_id'] = history_id
                 context['analysis_model'] = model
+                context['analysis_state'] = class_analysis.state_for(conn, history_id, user['id'])
                 context['analysis_report'] = submission_analysis.saved_reports(conn, (history_id,), user['id']).get(history_id)
         if analyze_request:
             if not key or not selected or selected['kind'] != 'stage' or not context.get('analysis_history_id'):
                 return render_error_page('Сдача изменилась', 'Откройте актуальный этап в очереди проверки.', 409)
             if request.form.get('analysis_version') != str(history_id):
                 return render_error_page('Сдача изменилась', 'Откройте актуальную отправку и повторите анализ.', 409)
+            if request.form.get('action') == 'resume_analysis':
+                if context['analysis_state'] == 'queued' and model and not app.testing:
+                    class_analysis.wake(get_db)
+                return redirect(review_center.center_url(params, key) + '#submission-analysis')
+            if request.form.get('action') == 'cancel_analysis':
+                class_analysis.cancel(conn, history_id, user['id'])
+                return redirect(review_center.center_url(params, key) + '#submission-analysis')
             if model:
-                snapshot = submission_analysis.current_submission(conn, history_id, user['id'])
-                if not snapshot:
-                    return render_error_page('Сдача изменилась', 'Откройте актуальный этап в очереди проверки.', 409)
-                materials = submission_analysis.file_inputs(conn, history_id, context['current_files'])
-                terms = submission_analysis.assignment_terms(conn, selected['project_id'], user['id'])
-                analysis_inputs = (snapshot, materials, record['title'], STAGE_DESCRIPTIONS[record['number']], terms)
+                try:
+                    class_analysis.enqueue(conn, params.get('assignment'), user['id'], [str(history_id)], model,
+                                           group_id=params.get('group'), consent=request.form.get('cloud_consent') == '1')
+                except ValueError as exc:
+                    conn.rollback()
+                    status, context['analysis_error'] = 400, str(exc)
+                else:
+                    if not app.testing:
+                        class_analysis.wake(get_db)
+                    return redirect(review_center.center_url(params, key) + '#submission-analysis')
             else:
                 status, context['analysis_error'] = 503, 'ИИ на сервере не настроен.'
         connections = review_center.connections_for(conn, user['id']) if not classroom else None
         source = (assignments.classroom_return_url(classroom),
                   classroom['group']['name'],
                   classroom['assignment']['title'] if classroom['assignment'] else '') if classroom else None
-    if analysis_inputs:
-        report = None
-        try:
-            titles = tuple(row['title'] for row in context['criteria'])
-            report = submission_analysis.analyze(model, *analysis_inputs, stage_criteria=titles)
-        except submission_analysis.AnalysisUnavailable as exc:
-            status, context['analysis_error'] = 503, str(exc)
-        with closing(get_db()) as conn:
-            if report is not None:
-                begin_project_write(conn, selected['project_id'])
-            if (not participant(conn, selected['project_id'], user['id'])
-                    or (classroom and not assignments.project_in_classroom(conn, classroom, selected['project_id']))):
-                return render_error_page('Нет доступа', 'Доступ к работе изменился.', 403)
-            if not submission_analysis.current_submission(conn, history_id, user['id']):
-                return render_error_page('Сдача изменилась', 'Откройте актуальную отправку и повторите анализ.', 409)
-            if report is not None:
-                submission_analysis.save_report(conn, history_id, user['id'], model, report)
-                conn.commit()
-                return redirect(review_center.center_url(params, key) + '#submission-analysis')
     messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(text)}</div>' for category, text in get_flashed_messages(with_categories=True))
     body = review_center.render_center(eligible_projects, queue, selected, record, context, params,
                                       csrf_token(), connections, bool(key), error, submitted, source=source, messages=messages)

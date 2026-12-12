@@ -266,6 +266,12 @@ class NavigationCases:
         self.assertIn('Опубликованной оценки пока нет', self.home_focus())
         self.assertNotIn('Чужая оценка', self.home_focus())
         self.assertNotIn('data-home-step="completed"', self.home_focus())
+        self.sign_in(3)
+        summary = self.client.get('/project/2/finish').text
+        self.assertIn('Защита принята', summary)
+        self.assertIn('Оценка ещё не опубликована', summary)
+        self.assertNotIn('45 / 45', summary)
+        self.assertNotIn('Проект завершён', summary)
         with closing(self.module.get_db()) as conn:
             conn.execute("UPDATE project_assessments SET state='published' WHERE project_id=2 AND student_id=3")
             conn.commit()
@@ -276,6 +282,13 @@ class NavigationCases:
         self.assertIn('href="/project/2/defense"', finish)
         self.assertIn('class="btn" href="/project/2/assessment">Посмотреть свои оценки', finish)
         self.assertNotIn('Чужая оценка', finish)
+        summary = self.client.get('/project/2/finish').text
+        self.assertIn('45 / 45', summary)
+        self.assertIn('Проект завершён', summary)
+        self.assertNotIn('Чужая оценка', summary)
+        self.assertNotIn('<textarea', summary)
+        self.sign_in(2)
+        self.assertEqual(self.client.get('/project/2/finish').status_code, 403)
 
     def test_home_empty_entry_and_missing_teacher_keep_workflow_available(self):
         self.add_candidate()

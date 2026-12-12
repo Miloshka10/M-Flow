@@ -5,6 +5,8 @@ use the original stage/defense handlers, including their write lock and revision
 """
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
+import class_analysis
+from submission_analysis import CLOUD_MODEL
 from html import escape
 import json
 import re
@@ -164,21 +166,35 @@ def render_analysis(item, context, params, token, *, editable_comment):
     error = context.get('analysis_error')
     if not (context.get('analysis_history_id') or report or error):
         return ''
+    state = context.get('analysis_state')
+    active = state in ('queued', 'running') and not report
+    version = context.get('analysis_history_id')
+    action = escape(center_url(params, item['key']) + '#submission-analysis', quote=True)
+    fields = (f'<input type="hidden" name="csrf_token" value="{escape(token, quote=True)}">'
+              f'<input type="hidden" name="analysis_version" value="{version}">')
     form = ''
-    if model:
-        action = escape(center_url(params, item['key']) + '#submission-analysis', quote=True)
-        form = f'''<form method="post" action="{action}">
-            <input type="hidden" name="csrf_token" value="{escape(token, quote=True)}">
-            <input type="hidden" name="analysis_version" value="{context['analysis_history_id']}">
-            <button class="secondary" name="action" value="analyze">{"Обновить ИИ-разбор" if report else "Запустить ИИ-разбор"}</button>
+    if active:
+        resume = ('<button class="secondary" name="action" value="resume_analysis">Продолжить очередь</button>'
+                  if model and state == 'queued' else '')
+        form = f'''<div class="analysis-wait" data-analysis-pending role="status">{class_analysis.LABELS[state]}
+            <a href="{action}">Обновить статус</a></div>
+            <form method="post" action="{action}">{fields}
+            {resume}<button class="secondary" name="action" value="cancel_analysis">Отменить разбор</button></form>
+            <small>Можно принять решение сейчас. Уже отправленный запрос отозвать нельзя.</small>
+            <script defer src="/static/review-suggestion.js?v=2"></script><script defer src="/static/analysis-status.js?v=1"></script>'''
+    elif not report and model:
+        retry = state in ('failed', 'stale', 'cancelled', 'interrupted')
+        if retry:
+            form = f'<p role="status">{class_analysis.LABELS[state]}. Можно проверить вручную или повторить запрос.</p>'
+        provider = 'Groq · GPT-OSS 120B' if model == CLOUD_MODEL else 'Локальная модель · ' + escape(model)
+        form += f'''<form method="post" action="{action}">{fields}<p>{provider}</p>{class_analysis.consent_field(model)}
+            <button class="secondary" name="action" value="analyze">{"Повторить разбор" if retry else "Запустить ИИ-разбор"}</button>
             </form>'''
-    if model == 'openai/gpt-oss-120b':
-        form = '<p>GPT-OSS 120B · При запуске Groq получит текст задания, замечания и фрагменты работы.</p>' + form
-    elif not model and not error:
+    elif not report and not error:
         form = '<p>ИИ на сервере не настроен. Вы можете проверить файлы вручную.</p>'
     feedback = f'<p role="alert">{escape(error)}</p>' if error else ''
     output = render_report(item['project_id'], report, editable_comment=editable_comment) if report else ''
-    return f'''<section class="rc-section rc-analysis" id="submission-analysis" aria-labelledby="analysis-title">
+    return f'''<section class="rc-section rc-analysis" id="submission-analysis" data-version-id="{version}" aria-labelledby="analysis-title">
         <h3 id="analysis-title">ИИ-разбор сдачи</h3>
         <p class="rc-hint">ИИ анализирует материалы. Решение принимает учитель.</p>
         {form}{feedback}{output}

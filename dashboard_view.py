@@ -94,6 +94,7 @@ def render_project_finish(focus, base):
             <a class="btn" href="{base}/assessment">Посмотреть свои оценки {icon('arrow')}</a>
             <a class="action-link" href="{base}/stages#stage-5-result">Итоговая работа</a>
             <a class="action-link" href="{base}/defense">Видеозащита</a>
+            <a class="action-link" href="{base}/finish">Сводка и паспорт</a>
         </nav>
         {render_project_path(focus['stages'], None, focus['project']['id'])}
         </section>'''

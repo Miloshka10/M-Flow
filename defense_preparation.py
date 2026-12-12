@@ -5,7 +5,9 @@ from material_links import safe_web_url
 from database import execute_schema, begin_project_write
 from deadlines import format_timestamp
 from interface import icon
-from project_stages import stage_label
+from project_stages import stage_label, stage_summary
+from grading import MAX_SCORE, load_scores, summarize
+from navigation import center_url, stage_editor_url
 from teacher_supervision import participant
 from teamwork import hidden_token
 from video_defense import DEFENSE_STATES
@@ -80,6 +82,54 @@ def material_url(value):
     return value if safe_web_url(value) else ''
 
 
+def render_finish(conn, project_id, user, stages, defense):
+    """The three decisions are independent. Never read a teammate's private grade."""
+    base = f'/project/{project_id}'
+    student = user['role'] == 'student'
+    done, current = stage_summary(stages)
+    published = []
+    if student:
+        rows = conn.execute("""SELECT a.scores_json, u.username FROM project_assessments a
+            JOIN users u ON u.id=a.teacher_id WHERE a.project_id=? AND a.student_id=? AND a.state='published'
+            ORDER BY a.updated_at DESC, a.teacher_id""", (project_id, user['id']))
+        for row in rows:
+            total, grade = summarize(load_scores(row))
+            published.append(f'<p>{escape(row["username"])} · {total} / {MAX_SCORE} · Оценка {grade}</p>')
+        grade_text = ''.join(published) or '<p>Оценка ещё не опубликована</p>'
+    else:
+        grade_text = '<p>Личные оценки участников</p>'
+    saved = conn.execute('SELECT id,version FROM project_passports WHERE project_id=? ORDER BY version DESC LIMIT 1',
+                         (project_id,)).fetchone()
+    passport = f'{base}/passport' + (f'/{saved["id"]}' if saved else '')
+    version = f'Версия {saved["version"]}' if saved else 'Текущие материалы проекта'
+    state = defense['state']
+    if student and current:
+        primary = (stage_editor_url(project_id, current['number']), f'Открыть этап {current["number"]}')
+    elif student and state == 'returned':
+        primary = (base + '/defense', 'Исправить видеозащиту')
+    elif student and state == 'draft':
+        primary = (base + '/preparation', 'Подготовить выступление')
+    elif state == 'submitted':
+        primary = ((base + '/defense', 'Открыть запись') if student else
+                   (center_url(work=f'defense-{project_id}', detail=True), 'Проверить видеозащиту'))
+    elif not student and current and current['state'] == 'review':
+        primary = (center_url(work=f'stage-{project_id}-{current["number"]}', detail=True), 'Проверить этап')
+    elif state == 'accepted' and (not student or published):
+        primary = (base + '/assessment', 'Посмотреть свои оценки' if student else 'Перейти к оцениванию')
+    else:
+        primary = (passport, 'Открыть паспорт')
+    title = ('Проект завершён' if done == 5 and state == 'accepted' and published else 'Защита и результат')
+    return f'''<section class="finish-summary" aria-labelledby="outcome-title">
+        <header><h2 id="outcome-title">{title}</h2><a class="btn" href="{escape(primary[0], quote=True)}">{primary[1]} {icon('arrow')}</a></header>
+        <div class="finish-facts">
+          <a href="{base}/stages">{icon('stages')}<div><h3>Этапы</h3><p>Принято {done} из 5</p></div></a>
+          <a href="{base}/defense">{icon('video')}<div><h3>Видеозащита</h3><p>{DEFENSE_STATES[state] if defense['revision'] else "Записи пока нет"}</p></div></a>
+          <a href="{base}/assessment">{icon('assessment')}<div><h3>{"Моя оценка" if student else "Оценивание"}</h3>{grade_text}</div></a>
+        </div>
+        <a class="finish-passport" href="{passport}">{icon('document')}<div><h3>Паспорт проекта</h3><p>{version}</p></div>{icon('arrow')}</a>
+    </section>'''
+
+
 def render_preparation(project_id, user, plan, stages, defense, token, form=None):
     base = f'/project/{project_id}'
     student = user['role'] == 'student'
@@ -113,6 +163,14 @@ def render_preparation(project_id, user, plan, stages, defense, token, form=None
                   + (' disabled' if stale else '') + '>Сохранить план</button>'
                   '<p>Общий план команды. Сохраните тезисы перед уходом со страницы.</p></div></form>' + conflict)
 
+    practice = '''<div class="practice-bar"><button type="button" class="secondary" data-practice-start hidden>Репетиция с таймером</button>
+        <span data-practice-duration role="status"></span></div>
+        <dialog id="practice" aria-labelledby="practice-heading"><div class="practice-bar"><time>00:00</time>
+        <form method="dialog"><button class="secondary">Закрыть</button></form></div>
+        <div aria-live="polite"><h2 id="practice-heading"></h2><p data-text tabindex="0"></p></div>
+        <div class="practice-actions"><button data-prev class="secondary">Назад</button>
+        <button data-pause class="secondary">Пауза</button><button data-next>Дальше</button></div></dialog>
+        <script src="/static/rehearsal.js?v=1" defer></script>''' if student else ''
     final = stages[4]
     presentation = material_url(final['presentation_url'])
     video = material_url(defense['video_url'])
@@ -145,14 +203,14 @@ def render_preparation(project_id, user, plan, stages, defense, token, form=None
                     + (f'<p class="prep-note"><b>{"Замечание к предыдущей сдаче" if previous else "Комментарий учителя"}:</b> {escape(comment)}</p>' if comment else '')
                     + f'<a href="{url}">{"Открыть проверку" if not student else "Открыть работу"} {icon("arrow")}</a></div>')
     return f'''<link rel="stylesheet" href="/static/defense-preparation.css?v=20261027">
-        <div class="prep-intro"><p>Соберите материалы и короткие тезисы, чтобы уверенно рассказать о своём проекте.</p>
+        <div class="prep-intro">
         <span>План доступен команде и руководителю</span>
         <nav class="prep-jump" aria-label="На этой странице"><a href="#prep-plan-title">План выступления</a><a href="#prep-materials-title">Материалы · {ready}/3</a></nav></div>
         <div class="prep-layout"><section class="prep-plan" aria-labelledby="prep-plan-title">
             <header class="prep-section-heading"><div><span class="prep-eyebrow">Выступление</span><h2 id="prep-plan-title">План выступления</h2></div>
             <span class="prep-counter">Сохранено {filled} из 5 тезисов</span></header>
             <p class="prep-meta">{metadata}</p>
-            <p class="prep-guidance">{"Запишите главные мысли для выступления." if student else "План выступления команды."}</p>
+            {practice}
             {fields}</section>
         <aside class="prep-sidebar" aria-label="Материалы и проверка">
             <section class="prep-materials" aria-labelledby="prep-materials-title">
