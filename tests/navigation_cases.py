@@ -208,7 +208,7 @@ class NavigationCases:
         self.assertEqual(self.post('/project/2/stages', data=dict(number=1, revision=0, action='save', result='Тема')).status_code, 302)
         draft = self.home_focus()
         self.assertIn('data-home-step="ready"', draft)
-        self.assertIn('class="btn" href="/project/2/stages#stage-1-result">Отправить учителю', draft)
+        self.assertIn('class="btn" href="/next/project/2?stage=1">Проверить и отправить', draft)
         self.assertIn('class="student-path-step work" aria-current="step"', draft)
         self.assertEqual(self.post('/project/2/stages', data=dict(number=1, revision=1, action='submit', result='Тема')).status_code, 302)
         review = self.home_focus()
@@ -238,7 +238,7 @@ class NavigationCases:
         self.sign_in(1)
         self.post('/project/2/stages', data=dict(number=1, revision=4, action='accept'))
         focus = self.home_focus()
-        self.assertIn('/project/2/stages#stage-2', focus)
+        self.assertIn('/next/project/2?stage=2', focus)
         self.assertIn('class="student-path-step accepted"', focus)
         self.assertIn('href="/next/project/2?stage=1"', focus)
         self.assertIn('href="/next/project/2?stage=2"', focus)
@@ -282,7 +282,7 @@ class NavigationCases:
         self.sign_in(4)
         before = self.database_snapshot()
         page = self.client.get('/').text
-        for text in ('У тебя пока нет проектов', '/groups#group-code', 'Ввести код группы', 'Создать проект', '/teams#team-invitations'):
+        for text in ('У тебя пока нет проектов', '/groups?join=1#group-code', 'Ввести код группы', 'Создать проект', '/teams#team-invitations'):
             self.assertIn(text, page)
         self.assertIn('id="student-results"', page)  # The sidebar result link must have a target even before the first project.
         self.assertIn('id="my-projects"', page)
@@ -352,6 +352,17 @@ class NavigationCases:
             self.assertIn('/project/2/history', page)
             self.assertIn('/project/2/assessment', self.client.get('/project/2/preparation').text)
 
+    def test_muted_work_is_visible_only_in_full_feed_even_on_first_page(self):
+        self.stage_post(3)
+        self.sign_in(1)
+        with closing(self.module.get_db()) as conn:
+            conn.execute('INSERT INTO notification_preferences(user_id,muted) VALUES(1,1)')
+            conn.commit()
+        page = self.client.get('/notifications').text
+        header, inbox = page.split('class="notifications-page"', 1)
+        self.assertNotIn('work=stage-1-1', header)
+        self.assertIn('work=stage-1-1#review-detail', inbox)
+
     def test_structure_result_actions_and_old_notifications_open_the_result(self):
         from notifications import notification_target
         with closing(self.module.get_db()) as conn:
@@ -359,7 +370,7 @@ class NavigationCases:
             conn.commit()
         self.sign_in(3)
         for path in ('/?project=2','/project/2','/?result_project=2#student-results'):
-            self.assertIn('href="/project/2/stages#stage-1-result"', self.client.get(path).text)
+            self.assertIn('href="/next/project/2?stage=1"', self.client.get(path).text)
         for target in ('/project/2/stages', '/project/2/stages#stage-1'):
             self.assertEqual(notification_target(dict(target=target, project_id=2, event_key='stage:2:1:2')), '/project/2/stages#stage-1-result')
         self.sign_in(1)
@@ -386,7 +397,7 @@ class NavigationCases:
     def test_structure_new_student_keeps_team_invitations_without_duplicate_join(self):
         self.add_candidate(); self.sign_in(4)
         page = self.client.get('/').text
-        self.assertEqual(page.count('href="/groups#group-code"'), 1)
+        self.assertEqual(page.count('href="/groups?join=1#group-code"'), 1)
         self.assertIn('href="/teams#team-invitations"', page)
         self.assertIn('href="/teams#people"', page)
         directory = self.client.get('/teams').text

@@ -6,7 +6,7 @@ from html import escape
 from grading import MAX_SCORE, load_scores, summarize
 from project_stages import stage_summary, stage_label, stage_needs_revision, STAGE_DESCRIPTIONS
 from video_defense import DEFENSE_STATES
-from navigation import project_navigation, stage_result_target
+from navigation import project_navigation, project_step_url, stage_editor_url
 from design_suite import initials
 
 
@@ -110,10 +110,7 @@ def render_workspace(project_id, name, user, owner, members, stages, defense, as
     has_teacher = any(member['role'] == 'teacher' for member in members)
     step = next_step(stages, user['role'], owner, has_teacher, defense, bool(assessments))
     base = f'/project/{project_id}'
-    target = stage_result_target(step['target'])
-    if target == '/supervision':
-        target = f'/supervision?project={project_id}'
-    action_url = target if target and target.startswith(('#', '/')) else f'{base}/{target}' if target else None
+    action_url = project_step_url(project_id, step)
     action = f'<a class="btn" href="{action_url}">{step["action"]} {icon('arrow')}</a>' if action_url else ''
     member_list = ''.join(f'<li>{escape(m["username"])} <span>{"Учитель" if m["role"] == "teacher" else "Ученик"}</span></li>' for m in members)
     names = ', '.join(m['username'] for m in members[:3]) + (' и другие' if len(members) > 3 else '')
@@ -142,7 +139,10 @@ def render_workspace(project_id, name, user, owner, members, stages, defense, as
         locked = bool(current and stage['number'] > current['number'])
         label = stage_label(stage, current['number'] if current else None)
         title = escape(stage['title'])
-        title_html = title if locked else f'<a href="{base}/stages#stage-{stage["number"]}">{title}</a>'
+        stage_href = (stage_editor_url(project_id, stage['number']) if user['role'] == 'student'
+                      else action_url if step['key'] == 'review' and stage == current
+                      else f'{base}/stages#stage-{stage["number"]}')
+        title_html = title if locked else f'<a href="{stage_href}">{title}</a>'
         explanation = f'Откроется после принятия этапа {stage["number"] - 1} учителем.' if locked else STAGE_DESCRIPTIONS[stage['number']]
         css = 'locked' if locked else 'accepted' if stage['state'] == 'done' else 'current'
         marker = icon('check') if css == 'accepted' else str(stage['number'])
@@ -171,7 +171,7 @@ def render_workspace(project_id, name, user, owner, members, stages, defense, as
         {project_navigation(project_id, active)}<section class="project-overview" aria-label="Маршрут проекта">
         <div class="ui-project-overview-grid"><section class="ui-project-next" aria-label="Следующий шаг проекта">
             <div class="journey-action" data-next-step="{step['key']}"><span class="eyebrow">СЛЕДУЮЩИЙ ШАГ</span>
-            <p>{current_name} · {current_label}</p><h2>{step['title']}</h2><p>{step['text']}</p>{action}</div>
+            <p>{current_name + " · " + current_label if current else "5 из 5 этапов"}</p><h2>{step['title']}</h2><p>{step['text']}</p>{action}</div>
             {feedback}
             <p class="ui-project-deadline"><span data-task-deadline>{task_deadline(tasks, today)}</span></p></section>
         <aside class="ui-project-aside"><section class="ui-project-progress" aria-label="Прогресс проекта"><span class="eyebrow">ПРИНЯТЫЕ ЭТАПЫ</span>

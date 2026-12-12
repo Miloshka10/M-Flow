@@ -9,8 +9,8 @@ import material_notes
 import project_criteria
 from submission_attachments import attachment_metadata
 from interface import APPEARANCE_VERSION, appearance_assets, icon, theme_button
-from navigation import page_links, paginate_projects
-from deadlines import format_timestamp
+from navigation import page_links, paginate_projects, stage_editor_url, center_url
+from deadlines import format_timestamp, deadline_info, deadline_text
 from project_stages import get_stages, stages_from_rows, stage_summary, stage_needs_revision, render_stages, STAGE_DESCRIPTIONS
 from work_history import event_context, recent_history, EVENTS
 
@@ -44,7 +44,7 @@ def document(title, body):
             f'<title>{escape(title)} — M-Flow</title>{appearance_assets()}'
             f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}-desk2">'
             '<link rel="stylesheet" href="/static/project-list.css?v=1">'
-            '<link rel="stylesheet" href="/static/flow.css?v=2">'
+            '<link rel="stylesheet" href="/static/flow.css?v=3">'
             '<script defer src="/static/flow.js?v=1"></script>'
             '<script defer src="/static/form-guard.js?v=20261209-drafts"></script>'
             f'{upload_script}'
@@ -97,17 +97,25 @@ def orbit(stages, selected, pid):
             f'<nav class="po-stages" aria-label="Этапы структуры">{steps}</nav></figure>')
 
 
+def task_due(task):
+    info = deadline_info(task['deadline'], task['status'])
+    if not info['active']:
+        return ''
+    return f'<small class="studio-due {info["css"]}">{escape(deadline_text(info))}</small>'
+
+
 def student_stage_tools(pid, number, tasks, files, student_id):
     stage_tasks = [task for task in tasks if task['stage_number'] == number]
     mine = [task for task in stage_tasks if task['assignee_id'] == student_id and task['status'] != 'done']
+    mine.sort(key=lambda t: (t['deadline'] or '9999-12-31', t['id']))
     task_links = ''.join(
-        f'<li><a href="/project/{pid}?view_stage={number}#task-{task["id"]}">{icon("tasks")}{escape(task["title"])}</a></li>'
+        f'<li><a href="/project/{pid}?view_stage={number}#task-{task["id"]}">{icon("tasks")}<span>{escape(task["title"])}{task_due(task)}</span></a></li>'
         for task in mine[:4])
     file_links = ''.join(
         f'<li><a href="/project/{pid}/attachments/{file["id"]}/preview">{icon("folder")}{escape(file["filename"])}</a></li>'
         for file in files)
     return (f'<section class="studio-tool"><h2>Мои задачи <small>{len(mine)}</small></h2>'
-            + (f'<ul>{task_links}</ul>' if mine else '<p>На этом этапе задач нет.</p>')
+            + (f'<ul>{task_links}</ul>' if mine else '<p>Нет открытых задач на вас.</p>')
             + f'<a class="studio-tool-link" href="/project/{pid}?view_stage={number}&amp;stage={number}#task-board">Задачи этапа {icon("arrow")}</a></section>'
             + '<section class="studio-tool"><h2>Материалы последней сдачи</h2>'
             + (f'<ul>{file_links}</ul>' if files else '<p>Вложений пока нет.</p>')
@@ -141,6 +149,10 @@ def project_page(user, projects, project, stages, tasks, history, members, token
         status = model[i]['status']
         if status == 'locked':
             content = f'<p>Этап откроется после принятия этапа {i}.</p>'
+        elif not student and status == 'review' and not error:
+            review = center_url(work=f'stage-{pid}-{number}', detail=True)
+            content = (f'<p class="stage-text">{escape(stage["result"])}</p>'
+                       f'<a class="lw-button" href="{review}">Проверить этап {icon("arrow")}</a>')
         elif user['role'] == 'teacher' and status in ('progress', 'returned'):
             content = '<p>Ученики ещё не сдали этап.</p>'
             if stage['teacher_comment']:
@@ -149,7 +161,7 @@ def project_page(user, projects, project, stages, tasks, history, members, token
             attachments = files.get(number, ()) if status in ('review', 'done') else ()
             content = render_stages(stages, user, token, submitted if i == selected else None,
                                     has_teacher, pid, only_number=number, compact=True, inline_editor=True,
-                                    return_to=f'/next/project/{pid}?stage={number}', criteria_by_stage=criteria,
+                                    return_to=stage_editor_url(pid, number), criteria_by_stage=criteria,
                                     criterion_files=attachments, upload_names=upload_names if i == selected else ())
             if attachments and not student:
                 links = ''.join(f'<li><a href="/project/{pid}/attachments/{file["id"]}/preview">{escape(file["filename"])}</a></li>' for file in attachments)
@@ -162,14 +174,17 @@ def project_page(user, projects, project, stages, tasks, history, members, token
             content = f'<p class="studio-blocked">Для отправки нужен учитель.{connect}</p>' + content
         warning = f'<div role="alert">{escape(error)}{unsaved}</div>' if error and i == selected else ''
         prefix = f'<div class="studio-paper-meta"><span>Этап {number} из 5</span><span>{status_name(status)}</span></div>' if student else ''
-        panels.append(f'<article class="lw-result ln-stage-editor" data-stage-panel="{i}" {"hidden" if i != selected else ""}>{prefix}<h2>{escape(stage["title"])}</h2><p>{STAGE_DESCRIPTIONS[number]}</p>{warning}{content}</article>')
+        instructions = (f'<details class="studio-guide"><summary>Что нужно сделать</summary>'
+                        f'<p>{STAGE_DESCRIPTIONS[number]}</p></details>'
+                        if student and status == 'returned' else f'<p>{STAGE_DESCRIPTIONS[number]}</p>')
+        panels.append(f'<article class="lw-result ln-stage-editor" data-stage-panel="{i}" {"hidden" if i != selected else ""}>{prefix}<h2>{escape(stage["title"])}</h2>{instructions}{warning}{content}</article>')
         updated = f'<div><dt>Обновлено</dt><dd>{format_timestamp(stage["updated_at"])}</dd></div>' if stage['updated_at'] else ''
         if student:
             tools = student_stage_tools(pid, number, tasks, files.get(number, ()) if status != 'locked' else (), user['id'])
             properties.append(f'<div data-stage-info="{i}" {"hidden" if i != selected else ""}>{tools}</div>')
             continue
         properties.append(f'<div data-stage-info="{i}" {"hidden" if i != selected else ""}><h2 class="ln-inspector-title">Сведения</h2><dl class="lw-properties"><div><dt>Статус</dt><dd>{status_name(status)}</dd></div><div><dt>Этап</dt><dd>{number} / 5 · {NAMES[i]}</dd></div>{updated}</dl></div>')
-    task_rows = ''.join(f'<a class="ln-task" data-entry-stage="{t['stage_number'] or 0}" href="/project/{pid}?view_stage={t["stage_number"] or selected+1}#task-{t["id"]}">{icon("check" if t["status"] == "done" else "tasks")}<span>{escape(t["title"])}<small>{escape(t["assignee_name"] or "Не назначен")}</small></span><small>{escape({"done":"Готово","progress":"В работе","todo":"К выполнению"}.get(t["status"],t["status"]))}</small></a>' for t in tasks)
+    task_rows = ''.join(f'<a class="ln-task" data-entry-stage="{t['stage_number'] or 0}" href="/project/{pid}?view_stage={t["stage_number"] or selected+1}#task-{t["id"]}">{icon("check" if t["status"] == "done" else "tasks")}<span>{escape(t["title"])}<small>{escape(t["assignee_name"] or "Не назначен")}</small>{task_due(t)}</span><small>{escape({"done":"Готово","progress":"В работе","todo":"К выполнению"}.get(t["status"],t["status"]))}</small></a>' for t in tasks)
     events = ''.join(f'<article class="ln-event" data-entry-stage="{row['number'] if row['kind'] == 'stage' else 0}"><span>{icon("history")}</span><div><strong>{escape(EVENTS.get(row["event"], "Обновление"))}</strong>'
                      f'<p>{event_context(row)} · {escape(row["actor_name"] or row["author_name"] or "Участник проекта")} · {format_timestamp(row["recorded_at"])}</p>'
                      f'{"<p>"+escape(row["comment"])+"</p>" if row["comment"] else ""}</div></article>' for row in history)

@@ -1,5 +1,6 @@
 """A bounded view of the existing teacher overview, not a new workflow/state store."""
 from interface import icon
+from navigation import center_url
 from datetime import datetime, timezone
 from html import escape
 from urllib.parse import urlencode
@@ -58,7 +59,7 @@ def project_matches(project, query):
             or any(matches_query(item, query) for item in entries(project)))
 
 
-def queue_page(projects, kind='all', sort='oldest', page=1, query=''):
+def queue_page(projects, kind='all', sort='oldest', page=1, query='', *, locate=None):
     items = [item for p in projects for item in entries(p)
              if (kind == 'all' or item['kind'] == kind) and matches_query(item, query)]
     for item in items:
@@ -75,10 +76,17 @@ def queue_page(projects, kind='all', sort='oldest', page=1, query=''):
     items.sort(key=key)
     total = len(items)
     pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+    # A direct link from a class or the cabinet may be on a later page.
+    position = next((i for i, item in enumerate(items) if item['key'] == locate), None) if locate else None
+    following = None
+    if position is not None:
+        page = position // PAGE_SIZE + 1
+        if total > 1:
+            following = items[(position + 1) % total]['key']
     page = min(max(1, page), pages)
     start = (page - 1) * PAGE_SIZE
     return dict(items=items[start:start + PAGE_SIZE], total=total, page=page, pages=pages,
-                decisions=sum(i['requires_decision'] for i in items), start=start)
+                decisions=sum(i['requires_decision'] for i in items), start=start, following=following)
 
 
 def queue_url(params, page):
@@ -87,11 +95,23 @@ def queue_url(params, page):
     return '/teacher?' + urlencode(values) + '#review-queue'
 
 
+def matches_focus(project, focus):
+    if focus == 'review':
+        return project['needs_review']
+    if focus == 'done':
+        return project['total'] > 0 and project['counts']['done'] == project['total']
+    if focus == 'attention':
+        return project['has_attention'] or project['health'] == 'attention'
+    return focus == 'all' or project['health'] == focus
+
+
 def render_queue(result, params, has_projects=True):
     html = (f'<p class="t-muted">Найдено работ: {result["total"]} · Требуется решение: {result["decisions"]}.</p><details class="ui-queue-note"><summary>Как устроена очередь</summary><p class="t-muted">'
             'Сначала результаты для решения, затем информационные отчёты; сортировка по дате внутри групп.</p>'
             '<p class="t-muted">Отчёты: последний по каждой задаче, без статуса проверки. '
             'Прочтение уведомления не означает проверку результата. Даты: Москва (UTC+3).</p></details>')
+    scope = {k: v for k, v in params.items() if k in ('q', 'kind', 'sort', 'project', 'focus')
+             and v not in ('', None) and not (k in ('kind', 'focus') and v == 'all')}
     previous_group = None
     first_decision = next((item['key'] for item in result['items'] if item['requires_decision']), None)
     for item in result['items']:
@@ -113,15 +133,16 @@ def render_queue(result, params, has_projects=True):
         body = f'<p class="teacher-queue-body">{escape(item["body"])}</p>' if item['body'] else ''
         material = (f'<details class="ds-queue-material"><summary>{"Отчёт и команда" if item["kind"] == "report" else "Команда проекта"}</summary>{team}{body}</details>'
                     if team or body else '')
+        href = center_url(scope, item['key'], detail=True) if item['requires_decision'] else item['href']
         previous = '<p class="work-previous-decision">Есть предыдущее решение</p>' if item.get('previous_decision') else ''
         history = (f'<a class="action-link work-review-history" href="{item["history_href"]}">История этапа</a>'
                    if item.get('previous_decision') else '')
         html += f'''<article class="teacher-attention-item teacher-queue-item" data-work-kind="{item['kind']}"
             data-work-key="{item['key']}"><span class="v3-submission-mark" aria-hidden="true">{icon('video' if item['kind'] == 'defense' else 'review')}</span>
-            <div class="v3-submission-main"><strong class="v3-submission-label">{label}</strong><h4>{escape(item['project_name'])}</h4>
+            <div class="v3-submission-main"><strong class="v3-submission-label">{label}</strong><h4>{escape(item['project_name'])}</h4><small class="queue-code">MFL-{item['project_id']:03}</small>
             <p class="v3-submission-type">{escape(item['title'])}</p><p class="t-muted">Автор: {author}</p>{previous}{material}</div>
             <div class="v3-submission-side"><p class="t-muted">{date_html}</p>
-            <a class="{'btn' if item['key'] == first_decision else 'action-link'}" href="{item['href'] + ('-result' if item['kind'] == 'stage' else '')}">{item['action']} {icon('arrow')}</a>{history}</div></article>'''
+            <a class="{'btn' if item['key'] == first_decision else 'action-link'}" href="{escape(href, quote=True)}">{item['action']} {icon('arrow')}</a>{history}</div></article>'''
     if not result['items']:
         filtered = bool(params.get('q') or params.get('project') or params.get('focus', 'all') != 'all' or params.get('kind', 'all') != 'all')
         html += ('<div class="work-empty"><h3>Здесь появятся работы учеников</h3><p>Создайте приглашение руководителя. Ученик выберет свой проект, затем вы подтвердите сопровождение. После отправки результата здесь появится работа для проверки.</p></div>' if not has_projects else

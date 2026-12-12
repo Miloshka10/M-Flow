@@ -9,7 +9,7 @@ from design_suite import stage_track
 from grading import MAX_SCORE, load_scores, summarize
 from project_stages import stage_needs_revision
 from project_work import SHORT_NAMES
-from navigation import page_links, paginate_projects, stage_result_target
+from navigation import page_links, paginate_projects, project_step_url, stage_editor_url
 
 
 PROJECT_STATES = {
@@ -130,14 +130,10 @@ def render_project_path(stages, current, project_id):
 def render_home_focus(focus):
     project, step, current = focus['project'], focus['step'], focus['current']
     key = step['key']
-    base, url = f'/project/{project["id"]}', step['target']
+    base = f'/project/{project["id"]}'
     if key == 'assessment' and focus['assessments']:
         return render_project_finish(focus, base)
-    url = stage_result_target(url)
-    if url == '/supervision':
-        url = f'/supervision?project={project["id"]}'
-    if url and not url.startswith('/'):
-        url = base + url if url.startswith('#') else f'{base}/{url}'
+    url = project_step_url(project['id'], step)
     title, action = step['title'], step['action']
     note = ''
     secondary_url, secondary_label = base, 'Обзор проекта'
@@ -146,12 +142,11 @@ def render_home_focus(focus):
                 else 'Попроси владельца проекта принять приглашение учителя.')
     elif key == 'revise':
         title, action = 'Нужна доработка', 'Исправить работу'
-        url = f'/next/project/{project["id"]}?stage={current["number"]}'
     elif key == 'ready':
-        title, action = 'Черновик готов', 'Отправить учителю'
+        title, action = 'Черновик готов', 'Проверить и отправить'
     elif key == 'await-review':
         title, action = 'На проверке', None
-        secondary_url = f'{base}/stages#stage-{current["number"]}-result'
+        secondary_url = stage_editor_url(project["id"], current["number"])
         secondary_label = 'Открыть результат'
     elif key == 'defense-wait':
         title, action = 'Видеозащита на проверке', None
@@ -243,9 +238,9 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
     elif not class_assignments:
         hero = '''<section class="home-focus student-home-focus ds-home-only" aria-labelledby="empty-home-title">
             <div class="student-home-current"><canvas class="flow-art" aria-hidden="true"></canvas>
-            <div class="student-home-identity"><h2 id="empty-home-title">У тебя пока нет проектов</h2>
-            <div class="student-home-actions"><a class="btn" href="#project-create" data-open-project>Создать проект</a>
-            <a class="action-link" href="/groups#group-code">Ввести код группы</a></div></div></div></section>'''
+            <div class="student-home-identity"><h2 id="empty-home-title">С чего начнём?</h2>
+            <div class="student-home-actions"><a class="btn" href="/groups?join=1#group-code">Ввести код группы</a>
+            <a class="action-link" href="#project-create" data-open-project>Создать проект</a></div></div></div></section>'''
     else:
         hero = ''
     state_options = ''.join(f'<option value="{value}"{" selected" if project_status == value else ""}>{label}</option>'
@@ -269,7 +264,7 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
                             page_key='project_page', page_total=pages)
     count_text = f'Найдено {len(matching)} из {len(projects)}' if project_query or project_status != 'all' else f'Всего {len(projects)}'
     count = f'<p class="project-list-count">{count_text}</p>' if projects else ''
-    projects_html = f'''<section class="workspace-projects" id="my-projects" aria-label="Мои проекты">
+    projects_html = f'''<section class="workspace-projects" id="my-projects" data-empty="{int(not projects)}" aria-label="Мои проекты">
         <div class="ds-project-head"><h2>Мои проекты</h2>{create}</div>
         {tools}{count}{project_rows}{pagination}
         <nav class="project-people-links" aria-label="Участники и приглашения">

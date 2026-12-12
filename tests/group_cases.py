@@ -392,6 +392,25 @@ class LearningGroupCases:
         self.assertEqual(self.client.get(f'/groups/{gid}').status_code, 403)
         self.assertNotIn('10А — исследовательские проекты', self.client.get('/groups').text)
 
+    def test_roster_review_and_grade_restore_filters_and_recheck_access(self):
+        gid = self.group_create()
+        self.group_join(self.group_code(gid))
+        self.group_post(gid, user=3, action='select', project_id='2')
+        self.assertEqual(self.post('/project/2/stages', data=dict(
+            action='submit', number='1', revision='0', result='Результат из списка')).status_code, 302)
+        self.sign_in(1)
+        roster = self.client.get(f'/groups/{gid}?view=review&q=student-one').text
+        review = unescape(re.search(r'href="([^"]*roster=1[^"]*work=stage-2-1#review-detail)"', roster)[1])
+        grade = unescape(re.search(r'href="(/project/2/assessment[^"]*roster=1[^"]*)"', roster)[1])
+        self.assertIn('student_id=3', grade)
+        for link in (review, grade):
+            response = self.client.get(link)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(f'/groups/{gid}?view=review&page=1&q=student-one#class-roster', unescape(response.text))
+        self.sign_in(2)
+        for link in (review, grade):
+            self.assertEqual(self.client.get(link).status_code, 403)
+
     def test_groups_roster_tracks_existing_stage_reviews_defense_and_own_grade(self):
         gid = self.group_create()
         self.group_join(self.group_code(gid))

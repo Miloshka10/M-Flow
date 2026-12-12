@@ -94,7 +94,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         self.assertIn('Этап 1 принят учителем', page)
         self.assertIn('Новая версия принята', page)
         self.assertNotIn('Старое замечание', page)
-        self.assertIn('stages#stage-2', page)
+        self.assertIn('/next/project/1?stage=2', page)
         before = self.database_snapshot()
         self.assertEqual(self.stage_post(1, revision=3, action='accept').status_code, 400)
         self.assertEqual(self.database_snapshot(), before)
@@ -263,7 +263,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         queue = self.queue_html(self.client.get('/teacher').text)
         self.assertEqual(re.findall(r'data-work-kind="(\w+)"', queue), ['defense','stage','report','report'])
         for text in ('Автор: student-one', 'Команда: student-one', '01.03.2026 15:00 МСК',
-                     '/project/2/stages#stage-1', '/project/1/defense', '/project/1#task-1',
+                     'work=stage-2-1#review-detail', 'work=defense-1#review-detail', '/project/1#task-1',
                      'Информационный отчёт · решение не требуется', '&lt;script&gt;Отчёт команды&lt;/script&gt;'):
             self.assertIn(text, queue)
         self.assertNotIn('Private', queue)
@@ -648,7 +648,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
             older_main = older.split('class="notifications-page"')[1]
             self.assertIn(prefix + '-item-39', older_bell)
             self.assertNotIn(prefix + '-item-39', older_main)
-            self.assertEqual(self.count_page_queries('/notifications?before=' + str(cursor)), 5)
+            self.assertEqual(self.count_page_queries('/notifications?before=' + str(cursor)), 4)
             self.assertEqual(self.database_snapshot(), before)
 
     def test_current_user_query_failure_always_closes_connection(self):
@@ -1275,7 +1275,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
                          [(f'Card {n}',) for n in range(30)])
         conn.commit()
         conn.close()
-        # Two constant queries for the shared notification count + preview.
+        # A single bell query and a bounded query for the class shortcuts.
         for path, budget in zip(paths, (9, 9, 10)):
             with self.subTest(path=path):
                 self.assertEqual(self.count_page_queries(path), before[path])
@@ -1406,7 +1406,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         self.sign_in(1)
         page = self.client.get('/teacher').text
         self.assertIn('data-review-count="2"', page)
-        self.assertIn('href="/teacher#review-queue"', page)
+        self.assertIn('href="/teacher/review"><strong data-review-count', page)
         self.assertNotIn('project-create', page)
         self.assertIn('Этап ожидает проверки', page)
         self.assertIn('Видеозащита ожидает проверки', page)

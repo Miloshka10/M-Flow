@@ -12,6 +12,7 @@ from deadlines import format_timestamp
 from interface import icon
 from submission_attachments import attachment_metadata, render_attachments
 from submission_analysis import render_report
+from navigation import stage_editor_url
 from project_criteria import STYLE as CRITERIA_STYLE, render_history_notes
 
 PAGE_SIZE = 12
@@ -161,7 +162,7 @@ def event_context(row):
     return f'{work} · Отправка №{row["attempt"]}' if row['attempt'] else work
 
 
-def _render_event(row, analysis=None, criteria=(), *, selected=False):
+def _render_event(row, analysis=None, criteria=(), *, selected=False, student=False):
     old = row['event'] == 'legacy'
     date = ('Последнее известное обновление: ' + format_timestamp(row['source_updated_at'])) if old else format_timestamp(row['recorded_at'])
     actor = f'<p class="t-muted">{escape(row["actor_name"])}</p>' if row['actor_name'] else ''
@@ -182,6 +183,8 @@ def _render_event(row, analysis=None, criteria=(), *, selected=False):
         f'Точная дата отправки и содержание прошлых попыток неизвестны. Состояние: {escape({"review":"На проверке","submitted":"На проверке","done":"Принято","accepted":"Принято","progress":"В работе или на доработке","returned":"На доработке","draft":"Черновик"}.get(row["state"], row["state"]))}.</p>') if old else ''
     anchor = f' id="history-event-{row["id"]}" tabindex="-1"' if row.get('id') else ''
     stage_url = f'/project/{row["project_id"]}/stages?view_stage={row["number"]}#stage-{row["number"]}-result'
+    if student and selected and row['kind'] == 'stage':
+        stage_url = stage_editor_url(row['project_id'], row['number'])
     action = f'<p><a href="{stage_url}">К результату этапа</a></p>' if selected and row['kind'] == 'stage' else ''
     return f'''<article class="history-event" data-history-event="{row['event']}"{anchor}><span class="eyebrow">{event_context(row)}</span>
         <h2>{EVENTS[row['event']]}</h2><p class="t-muted">{date}</p>{actor}{author}{reviewer}{explanation}
@@ -189,7 +192,7 @@ def _render_event(row, analysis=None, criteria=(), *, selected=False):
         {render_history_notes(row['project_id'], criteria, expanded=selected)}{report}{comment}{action}</article>'''
 
 
-def render_history(pid, data, work):
+def render_history(pid, data, work, *, student=False):
     options = ''.join(f'<option value="{key}" {"selected" if key == work else ""}>{label}</option>' for key,label in WORKS.items())
     html = CRITERIA_STYLE + '<link rel="stylesheet" href="/static/work-history.css?v=20261125-feedback">'
     if data.get('entry'):
@@ -202,7 +205,7 @@ def render_history(pid, data, work):
     analyses = data.get('analyses', {})
     criteria = data.get('criterion_notes', {})
     html += ''.join(_render_event(row, analyses.get(row['id']), criteria.get(row['id'], ()),
-                                  selected=row['id'] == data.get('entry')) for row in data['items']) or '<p>Новых отправок и решений пока нет. Они появятся после отправки работы учителю.</p>'
+                                  selected=row['id'] == data.get('entry'), student=student) for row in data['items']) or '<p>Новых отправок и решений пока нет. Они появятся после отправки работы учителю.</p>'
     if data['pages'] > 1:
         html += '<nav class="history-pages" aria-label="Страницы истории">'
         for page, label in ((data['page']-1, 'Новее'), (data['page']+1, 'Ранее')):
