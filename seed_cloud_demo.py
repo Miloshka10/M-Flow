@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import timedelta
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 
@@ -12,6 +13,10 @@ from app import get_db
 from database import insert_id
 from deadlines import business_today
 from project_criteria import configure
+from defense_preparation import save_plan
+from grading import parse_scores, RUBRIC_VERSION
+from project_passport import save as save_passport
+from video_defense import change_defense
 from project_rules import create_owned_project
 from project_stages import change_stage
 
@@ -33,6 +38,46 @@ def attachments():
     return files
 
 
+FINISHED = 'Велопарковка у школы'
+ASSETS = 'https://mflow-ai-demo-minich.onrender.com/static/bike-demo.'
+
+
+def finished_example(conn, student, teacher):
+    pid = create_owned_project(conn, student['id'], FINISHED)
+    conn.execute('INSERT INTO project_members(project_id,user_id) VALUES(?,?)', (pid, teacher['id']))
+    conn.commit()
+    steps = (
+        'Выяснить, хватает ли двенадцати мест на велопарковке у школы.',
+        'Пять учебных дней в 08:30 считаем велосипеды на стоянке и у ограды.',
+        'С понедельника по пятницу насчитали 11, 14, 16, 13 и 10 велосипедов соответственно.',
+        'В три дня спрос превысил вместимость. В среду не хватило четырёх мест. Предлагаем две двухместные стойки.',
+        'Подготовили диаграмму. Для проверки вывода повторим наблюдения в течение месяца с учётом погоды.',
+    )
+    for n, result in enumerate(steps, 1):
+        change_stage(conn, pid, student, dict(number=str(n), revision='0', action='submit', result=result,
+                                              presentation_url=ASSETS + 'pdf' if n == 5 else ''))
+        change_stage(conn, pid, teacher, dict(number=str(n), revision='1', action='accept'))
+    save_plan(conn, pid, student, dict(
+        action='save', revision='0', problem='Утром велосипеды оставляют у ограды. Все ли помещаются на стоянке?',
+        goal='Сравнить спрос с числом мест и рассчитать, сколько стоек добавить.',
+        process='Пять дней подряд я считал велосипеды в одно время. В таблицу включил и те, что стояли у ограды.',
+        outcome='В среду приехали 16 велосипедистов. При 12 местах не хватило четырёх. Это две дополнительные стойки.',
+        conclusion='Одной недели мало. Повторю подсчёт в течение месяца и отмечу дни с дождём.'))
+    save_passport(conn, pid, student)
+    change_defense(conn, pid, student, dict(revision='0', action='submit', video_url=ASSETS + 'mp4',
+                                            description='Учебный пример. Видеоверсия презентации без звука, 24 секунды.'))
+    change_defense(conn, pid, teacher, dict(revision='1', action='accept',
+                                            teacher_comment='Расчёт подтверждён диаграммой. Сравни результаты в разную погоду.'))
+    scores = parse_scores({f'criterion_{i}': str(v) for i, v in enumerate(
+        (3, 3, 6, 2, 3, 5, 4, 5, 5, 3, 2, 0), 1)}, publish=True)
+    conn.execute('''INSERT INTO project_assessments
+        (project_id, student_id, teacher_id, student_name, rubric_version, scores_json, note, state)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'published')''',
+        (pid, student['id'], teacher['id'], 'Демо Ученик', RUBRIC_VERSION, json.dumps(scores),
+         'Демонстрационная оценка. Проект готов к обсуждению со школой.'))
+    conn.commit()
+
+
 def seed():
     verify_demo_settings()
     password = os.environ.get('M_FLOW_CLOUD_DEMO_PASSWORD', '')
@@ -45,6 +90,9 @@ def seed():
                 raise SystemExit('Демобаза содержит посторонние аккаунты.')
             if not conn.execute('SELECT 1 FROM projects WHERE name=?', (PROJECT,)).fetchone():
                 raise SystemExit('Не найден демонстрационный проект.')
+            if not conn.execute('SELECT 1 FROM projects WHERE name=?', (FINISHED,)).fetchone():
+                users = {u['role']: dict(u) for u in conn.execute('SELECT id,role FROM users')}
+                finished_example(conn, users['student'], users['teacher'])
             return
 
         teacher = dict(id=insert_id(conn, 'INSERT INTO users(username,password,role) VALUES(?,?,?)',
@@ -77,6 +125,7 @@ def seed():
         change_stage(conn, project_id, student, dict(number='2', revision='2', action='submit',
                      result='Добавили протокол, таблицу замеров и карточку установки.'),
                      attachments=attachments())
+        finished_example(conn, student, teacher)
 
 
 if __name__ == '__main__':

@@ -10,6 +10,25 @@
 .group-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .group-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }
 .group-actions form { margin: 0; }
+.class-compact-filter { display: none; }
+#class-progress .class-progress-links a {
+  display: inline-flex; align-items: center; min-height: 36px;
+  padding: 6px 10px; border: 1px solid var(--mf-line); border-radius: 7px;
+  color: var(--mf-muted); font-size: 13px;
+}
+#class-progress .class-progress-links a[aria-current="page"] {
+  background: var(--mflow-action); border-color: var(--mflow-action); color: var(--mflow-on-action);
+}
+@media (max-width: 650px) {
+  html body #class-progress > .class-progress-links { display: none; }
+  #class-progress > .class-compact-filter {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px;
+    align-items: end; margin: 14px 0;
+  }
+  .class-compact-filter label { display: grid; gap: 6px; min-width: 0; }
+  .class-compact-filter select { width: 100%; min-width: 0; font-size: 16px; }
+  .class-compact-filter button { min-height: 44px; margin: 0; padding-inline: 9px; }
+}
 .group-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
 .group-list .group-panel { margin: 0; }
 .group-link { color: var(--mf-text); text-decoration: none; overflow-wrap: anywhere; }

@@ -80,6 +80,8 @@ def seed(url):
         accepted = conn.execute("""SELECT id FROM work_history WHERE project_id=? AND kind='stage' AND number=1
             AND attempt=? AND event='accept'""", (project, submission['attempt'])).fetchone()['id']
         save_decisions(conn, accepted, [(criterion_id, submission['id'], 'confirmed', '', file_id)])
+        conn.execute("""INSERT INTO analysis_requests(assignment_id,teacher_id,history_id,model,state)
+            VALUES(?,?,?,'synthetic','done')""", (aid, teacher['id'], submission['id']))
         conn.execute("""INSERT INTO class_analysis_jobs(assignment_id,teacher_id,history_id,model,state)
             VALUES(?,?,?,'synthetic','done')""", (aid, teacher['id'], submission['id']))
         conn.commit()
@@ -103,6 +105,8 @@ def verify(url):
             WHERE h.project_id=? AND a.filename='report.bin'""", (work['id'],)).fetchone()['id']
         passport_id = conn.execute('SELECT id FROM project_passports WHERE project_id=? AND version=1',
                                    (work['id'],)).fetchone()['id']
+        assert conn.execute('SELECT state FROM analysis_requests WHERE assignment_id=?',
+                            (work['assignment_id'],)).fetchone()['state'] == 'done'
         assert conn.execute('SELECT state FROM class_analysis_jobs WHERE assignment_id=?',
                             (work['assignment_id'],)).fetchone()['state'] == 'done'
     base = f'/project/{work["id"]}'

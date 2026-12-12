@@ -43,7 +43,7 @@ class StudentResultsCases:
         self.assertEqual(keys[0], 'stage-1-1')
         for text in ('Что исправить','Уточни цель &lt;script&gt;x&lt;/script&gt;','На проверке',
                      'Принято','45 / 45 · оценка 5','15.10.2026 01:30 МСК', 'Решение учителя:',
-                     '/project/1/stages#stage-1', 'Доработай результат этапа', '/project/2/stages#stage-2'):
+                     '/next/project/1?stage=1', 'Доработай результат этапа', '/next/project/2?stage=2'):
             self.assertIn(text, html)
         self.assertNotIn('<script>x</script>', html)
         self.assertNotIn('alert(&#x27;report&#x27;)', html)
@@ -64,7 +64,7 @@ class StudentResultsCases:
         self.assertIn('data-result-state="accepted"', html)
         self.assertIn('Исправления приняты', html)
         self.assertNotIn('Первое замечание', html)
-        self.assertIn('/project/1/stages#stage-2', html)
+        self.assertIn('/next/project/1?stage=2', html)
         self.assertIn('Все отправленные работы проверены', html)
 
     def test_results_defense_return_resubmit_accept_without_old_decision(self):
@@ -228,7 +228,7 @@ class StudentResultsCases:
         self.assertNotIn('id="student-results"',self.client.get('/').text)
         self.stage_post(3)
         html = self.result_section()
-        self.assertIn('/project/1/stages#stage-1',html)
+        self.assertIn('/next/project/1?stage=1',html)
         self.assertEqual(self.client.get('/project/1/stages').status_code,200)
         self.assertEqual(self.client.get('/project/1/defense').status_code,200)
         self.assertEqual(self.client.get('/project/1/assessment').status_code,200)

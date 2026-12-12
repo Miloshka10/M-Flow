@@ -10,9 +10,9 @@ from database import PostgresConnection, execute_schema_script, form_database_id
 from deadlines import business_today, deadline_info, format_timestamp, parse_deadline
 from grading import MAX_SCORE, load_scores, summarize
 from interface import icon
-from learning_groups import _lock, group_for
+from learning_groups import VIEWS, _lock, group_for
 from material_links import safe_web_url
-from navigation import bounded_page, page_links, stage_result_target
+from navigation import bounded_page, page_links, project_step_url
 from project_rules import create_owned_project, has_project_teacher
 from project_stages import get_stages, stage_summary, stages_from_rows
 from project_workspace import next_step
@@ -119,15 +119,26 @@ def classroom_context(conn, user, args):
         page = bounded_page(args.get('class_page', '1'))
         if page > 1:
             params['class_page'] = page
+    elif args.get('roster') == '1':
+        params['roster'] = 1
+        view = args.get('class_view', 'all')
+        if view in VIEWS:
+            params['class_view'] = view
+        params['class_page'] = bounded_page(args.get('class_page', '1'))
+        params['class_q'] = args.get('class_q', '').strip()[:100]
     return dict(group=group, assignment=assignment, params=params)
 
 
 def classroom_return_url(context):
     group_id = context['group']['id']
     assignment = context['assignment']
-    if not assignment:
-        return f'/groups/{group_id}'
     params = context['params']
+    if not assignment:
+        if params.get('roster'):
+            query = urlencode({key: params['class_' + key] for key in ('view', 'page', 'q')
+                               if params.get('class_' + key)})
+            return f'/groups/{group_id}?{query}#class-roster'
+        return f'/groups/{group_id}'
     query = urlencode({key: params['class_' + key] for key in ('view', 'page') if 'class_' + key in params})
     return f'/groups/{group_id}/assignments/{assignment["id"]}' + (f'?{query}' if query else '') + '#class-progress'
 
@@ -293,9 +304,15 @@ def group_assignment_section(conn, group):
             f'<a href="/groups/{gid}/assignments">Открыть задания группы {icon("arrow")}</a></section>')
 
 
-def classroom_overview(conn, group):
+def classroom_overview(conn, group, *, empty=False):
     gid = group['id']
     base = f'/groups/{gid}/assignments'
+    issue = f'<a class="btn" href="{base}?create=1#new-assignment">{icon("plus")} Выдать задание</a>' if not group['archived'] else ''
+    if empty and not group['archived']:
+        existing = assignments_for(conn, gid, 3)
+        return (f'<section class="group-panel"><h2>Задания группы</h2>'
+                + (assignment_cards(gid, existing) if existing else '')
+                + f'<nav class="group-actions class-desk">{issue}<a href="{base}">Открыть задания группы</a></nav></section>')
     review = f'/teacher/review?group={gid}'
     upcoming = conn.execute("""SELECT id,title,due_on FROM group_assignments
         WHERE group_id=? AND due_on>=? ORDER BY due_on,id LIMIT 3""", (gid, business_today().isoformat())).fetchall()
@@ -309,7 +326,6 @@ def classroom_overview(conn, group):
             WHERE prior.project_id=s.project_id AND prior.number<s.number AND prior.state='done'))
         + (SELECT COUNT(*) FROM project_defenses d JOIN visible v ON v.id=d.project_id WHERE d.state='submitted') AS total""",
         (*class_params, group['teacher_id'])).fetchone()['total']
-    issue = f'<a class="btn" href="{base}?create=1#new-assignment">{icon("plus")} Выдать задание</a>' if not group['archived'] else ''
     deadlines = assignment_cards(gid, upcoming) if upcoming else '<p>Ближайших сроков нет.</p>'
     highlighted = upcoming[:1] or assignments_for(conn, gid, 1)
     snapshot = ''
@@ -325,7 +341,7 @@ def classroom_overview(conn, group):
             <a href="{target}?view=to_grade#class-progress">К оцениванию: {counts["to_grade"]}</a>
             <a href="{target}?view=published#class-progress">Оценки опубликованы: {counts["published"]}</a></nav>'''
     return f'''<section class="group-panel" aria-labelledby="classroom-overview"><h2 id="classroom-overview">Обзор класса</h2>
-        <nav class="group-actions" aria-label="Рабочее место класса">{issue}
+        <nav class="group-actions class-desk" aria-label="Рабочее место класса">{issue}
             <a href="{base}">Открыть задания группы</a>
             <a href="{review}">На проверке: {pending}</a>
             <a href="{base}?mode=results">Результаты по заданиям</a>
@@ -347,7 +363,7 @@ def assignment_form(token, values, editing=False):
         <button data-ui-icon="save">{"Сохранить задание" if editing else "Выдать задание"}</button></form>'''
 
 
-STYLES = '<link rel="stylesheet" href="/static/learning-groups.css?v=20261119-assignments">'
+STYLES = '<link rel="stylesheet" href="/static/learning-groups.css?v=20261210-class-filters">'
 
 
 def render_assignments(conn, user, group, token, page, submitted=None, *, results=False, create=False):
@@ -376,12 +392,7 @@ def student_assignment(conn, user, group, assignment, row, token):
         published = conn.execute("""SELECT 1 FROM project_assessments
             WHERE project_id=? AND student_id=? AND state='published' LIMIT 1""", (pid, user['id'])).fetchone() is not None
         step = next_step(get_stages(conn, pid), 'student', True, active_teacher, defense_for(conn, pid), published)
-        target = step['target']
-        if not target:
-            target = base
-        elif not target.startswith('/'):
-            target = base + (target if target.startswith('#') else '/' + target)
-        target = stage_result_target(target)
+        target = project_step_url(pid, step) or base
         pending = conn.execute("""SELECT 1 FROM supervision_requests WHERE project_id=? AND owner_id=?
             AND target_id=? AND state='pending' AND expires>?""",
             (pid, user['id'], group['teacher_id'], int(time.time()))).fetchone()
@@ -425,9 +436,20 @@ def teacher_progress(group, assignment, rows, view, page, analysis_rows, token, 
         href = base + '#class-progress' if key == 'all' else f'{base}?view={key}#class-progress'
         return f'<a href="{href}"{current}>{label}: {count}</a>'
 
-    groups = filter_link('all', 'Все', len(rows))
-    groups += ''.join(filter_link(key, label, counts[key]) for key, label in PROGRESS.items())
-    result_filters = ''.join(filter_link(key, label, len(results[key])) for key, label in RESULTS.items())
+    progress_options = [('all', 'Все', len(rows))]
+    progress_options.extend((key, label, counts[key]) for key, label in PROGRESS.items())
+    result_options = [(key, label, len(results[key])) for key, label in RESULTS.items()]
+    groups = ''.join(filter_link(*option) for option in progress_options)
+    result_filters = ''.join(filter_link(*option) for option in result_options)
+
+    def select_options(options):
+        return ''.join(f'<option value="{key}"{" selected" if key == view else ""}>{label}: {count}</option>'
+                       for key, label, count in options)
+
+    mobile_filter = f'''<form class="class-compact-filter" method="get" action="{base}#class-progress">
+        <label>Показать<select name="view"><optgroup label="Статус работы">{select_options(progress_options)}</optgroup>
+        <optgroup label="Личные оценки">{select_options(result_options)}</optgroup></select></label>
+        <button type="submit">Применить</button></form>'''
     filtered = results[view] if view in results else [row for row in rows if view == 'all' or row['status'] == view]
     start = (page - 1) * ROSTER_SIZE
     students = []
@@ -450,7 +472,7 @@ def teacher_progress(group, assignment, rows, view, page, analysis_rows, token, 
                     if state:
                         has_status = True
                         actions.append(f'<span>{class_analysis.LABELS[state]}</span>')
-                    if model and state in (None, 'failed', 'stale'):
+                    if model and state in (None, 'failed', 'stale', 'interrupted', 'cancelled'):
                         selectable = True
                         actions.append(f'<label><input form="class-analysis" type="checkbox" name="history_id" '
                                        f'value="{job["history_id"]}"> Разобрать · {escape(row["username"])}</label>')
@@ -481,11 +503,16 @@ def teacher_progress(group, assignment, rows, view, page, analysis_rows, token, 
         refresh = f'<a href="{base}?view={view}&amp;page={page}#class-progress">Обновить статусы</a>'
         submit = ('<button name="action" value="queue_analysis">Разобрать выбранные сдачи</button>'
                   if selectable else '')
-        table += f'<form method="post" id="class-analysis">{hidden_token(token)}{submit} {refresh}</form>'
+        limit = ('Groq · GPT-OSS 120B · до 5 сдач одновременно' if model == submission_analysis.CLOUD_MODEL
+                 else 'Локальная модель · до 30 сдач за запуск')
+        details = f'<p>{limit}</p>{class_analysis.consent_field(model)}' if selectable else ''
+        table += f'<form method="post" id="class-analysis">{hidden_token(token)}{details}{submit} {refresh}</form>'
+    elif not model and any(row['work'] in analysis_rows for row in rows):
+        table += '<p>ИИ не настроен. Откройте сдачу для ручной проверки.</p>'
     return (f'<section class="group-panel" id="class-progress"><h2>Прогресс класса</h2>'
             f'<a class="action-link" href="{review_url}">Очередь задания: {review_count}</a>'
-            f'<nav class="group-actions" aria-label="Статус работы">{groups}</nav>'
-            f'<nav class="group-actions" aria-label="Личные оценки">{result_filters}</nav>{table}'
+            f'<nav class="group-actions class-progress-links" aria-label="Статус работы">{groups}</nav>'
+            f'<nav class="group-actions class-progress-links" aria-label="Личные оценки">{result_filters}</nav>{mobile_filter}{table}'
             + page_links(base, page, len(filtered) > start + ROSTER_SIZE, {'view': view}, '#class-progress') + '</section>')
 
 
@@ -506,7 +533,7 @@ def render_assignment(conn, user, group, assignment, token, args, submitted=None
     jobs = class_analysis.available(conn, assignment['id'], user['id'])
     jobs_by_work = {f'stage-{pid}-{number}': job for (pid, number), job in jobs.items()}
     body += teacher_progress(group, assignment, rows, view, bounded_page(args.get('page', '1')),
-                             jobs_by_work, token, submission_analysis.configured_model())
+                             jobs_by_work, token, submission_analysis.review_model())
     if not group['archived']:
         opened = ' open' if submitted is not None else ''
         body += (f'<details class="group-panel"{opened}><summary>Изменить задание</summary>'

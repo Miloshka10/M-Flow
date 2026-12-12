@@ -94,7 +94,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         self.assertIn('Этап 1 принят учителем', page)
         self.assertIn('Новая версия принята', page)
         self.assertNotIn('Старое замечание', page)
-        self.assertIn('stages#stage-2', page)
+        self.assertIn('/next/project/1?stage=2', page)
         before = self.database_snapshot()
         self.assertEqual(self.stage_post(1, revision=3, action='accept').status_code, 400)
         self.assertEqual(self.database_snapshot(), before)
@@ -263,7 +263,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         queue = self.queue_html(self.client.get('/teacher').text)
         self.assertEqual(re.findall(r'data-work-kind="(\w+)"', queue), ['defense','stage','report','report'])
         for text in ('Автор: student-one', 'Команда: student-one', '01.03.2026 15:00 МСК',
-                     '/project/2/stages#stage-1', '/project/1/defense', '/project/1#task-1',
+                     'work=stage-2-1#review-detail', 'work=defense-1#review-detail', '/project/1#task-1',
                      'Информационный отчёт · решение не требуется', '&lt;script&gt;Отчёт команды&lt;/script&gt;'):
             self.assertIn(text, queue)
         self.assertNotIn('Private', queue)
@@ -648,7 +648,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
             older_main = older.split('class="notifications-page"')[1]
             self.assertIn(prefix + '-item-39', older_bell)
             self.assertNotIn(prefix + '-item-39', older_main)
-            self.assertEqual(self.count_page_queries('/notifications?before=' + str(cursor)), 5)
+            self.assertEqual(self.count_page_queries('/notifications?before=' + str(cursor)), 4)
             self.assertEqual(self.database_snapshot(), before)
 
     def test_current_user_query_failure_always_closes_connection(self):
@@ -872,7 +872,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
 
     def setUp(self):
         conn = self.module.get_db()
-        for table in ("material_notes", "account_email_tokens", "account_emails", "project_defense_plans", "class_analysis_jobs",
+        for table in ("material_notes", "account_email_tokens", "account_emails", "project_defense_plans", "analysis_requests", "class_analysis_jobs",
                       "project_criterion_reviews", "project_criterion_responses", "project_criteria", "project_passports",
                       "submission_attachments", "submission_analyses", "work_history", "work_history_sources", "group_assignment_projects", "group_assignments", "learning_group_invitations", "learning_group_members", "learning_groups", "supervision_requests", "teacher_invitations", "auth_sessions", "auth_limits", "notifications", "project_defenses", "team_member_roles", "team_invitations", "student_profiles", "project_stages", "project_assessments", "task_updates", "tasks", "project_members", "projects", "users"):
             conn.execute(f"DELETE FROM {table}")
@@ -1275,7 +1275,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
                          [(f'Card {n}',) for n in range(30)])
         conn.commit()
         conn.close()
-        # Two constant queries for the shared notification count + preview.
+        # A single bell query and a bounded query for the class shortcuts.
         for path, budget in zip(paths, (9, 9, 10)):
             with self.subTest(path=path):
                 self.assertEqual(self.count_page_queries(path), before[path])
@@ -1379,7 +1379,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         self.assertIn('<details id="project-create"', page)
         self.assertIn('for="project-name"', page)
         forms = FormTokens(page).forms
-        self.assertEqual(len(forms), 3)  # Project creation, notifications and result filters.
+        self.assertEqual(len(forms), 4)  # Creation, notifications, project search and result filters.
         self.assertEqual(sum(form['method'] == 'post' for form in forms), 2)
         for path in ('/project/1', '/project/1/stages', '/project/1/defense', '/profile', '/settings'):
             self.assertIn('/static/product-design.css', self.client.get(path).text)
@@ -1406,7 +1406,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         self.sign_in(1)
         page = self.client.get('/teacher').text
         self.assertIn('data-review-count="2"', page)
-        self.assertIn('href="/teacher#review-queue"', page)
+        self.assertIn('href="/teacher/review"><strong data-review-count', page)
         self.assertNotIn('project-create', page)
         self.assertIn('Этап ожидает проверки', page)
         self.assertIn('Видеозащита ожидает проверки', page)
@@ -1435,14 +1435,16 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         for path in ('/login', '/register', '/teacher/login', '/teacher/register'):
             page = self.client.get(path).text
             self.assertEqual(page.count('/static/graphics.css'), 1)
-            if path.endswith('/login'):
-                self.assertIn('id="orb-wheel"', page)
-                self.assertIn('/static/orb-entry.js', page)
-                self.assertIn('id="entry-heading"', page)
-                self.assertNotIn('/static/access-orbit.js', page)
-            else:
-                self.assertNotIn('id="engine-model"', page)
-                self.assertNotIn('/static/engine-login.js', page)
+            self.assertIn('/static/account-entry.css', page)
+            self.assertIn('id="entry-heading"', page)
+            self.assertIn('class="entry-graphic" aria-hidden="true"', page)
+            self.assertIn('/static/login.css', page)
+            self.assertEqual(page.count('/static/login-scene.js'), 1)
+            self.assertNotIn('scene-toggle', page)
+            self.assertIn('class="cableway"', page)
+            self.assertNotIn('pathLength="360"', page)
+            self.assertNotIn('/static/orb-entry.js', page)
+            self.assertNotIn('/static/engine-login.js', page)
             self.assertNotIn('Школьная медиастудия', page)
             self.assertNotIn('by Minich', page)
             self.assertNotIn('project-kit.svg', page)
@@ -1492,11 +1494,14 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         conn.close()
         self.assertEqual(self.post('/project/1/status', json={'task_id': 1, 'status': 'invalid'}).status_code, 400)
 
-    def test_mobile_tables_include_field_labels(self):
+    def test_mobile_assessment_and_cabinet_include_field_labels(self):
         self.sign_in(1)
         assessment = self.client.get('/project/1/assessment').text
-        for label in ('Критерий', 'Максимум', 'Баллы'):
-            self.assertIn(f'data-label="{label}"', assessment)
+        from grading import CRITERIA
+        for key, label, maximum in CRITERIA:
+            self.assertIn(f'<span>{key}. {label}</span>', assessment)
+            self.assertIn(f'<select name="criterion_{key}" aria-label="{label}, баллы из {maximum}">', assessment)
+            self.assertIn(f'<small>из {maximum}</small>', assessment)
         cabinet = self.client.get('/teacher').text
         for label in ('Ученик', 'Прогресс', 'Выполнено', 'Просрочено'):
             self.assertIn(f'data-label="{label}"', cabinet)
@@ -1602,7 +1607,7 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         conn.close()
         self.assertIn("/project/1/stages", self.client.get("/project/1").text)
 
-    def test_auth_design_centers_form_and_keeps_theme_in_footer(self):
+    def test_entry_form_has_one_theme_switch_in_header(self):
         for path in ("/login", "/register", "/teacher/login", "/teacher/register"):
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
@@ -1612,9 +1617,10 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
             header, rest = response.text.split('</header>', 1)
             footer = rest.split('<footer class="auth-page-footer">', 1)[1]
             self.assertIn('class="brand"', header)
-            self.assertNotIn('data-theme-toggle', header)
+            self.assertIn('data-theme-toggle', header)
             self.assertEqual(response.text.count('data-theme-toggle'), 1)
-            self.assertIn('data-theme-toggle', footer)
+            self.assertIn('Данные и помощь', footer)
+            self.assertIn('Регистрация' if path.endswith('/register') else 'Вход в кабинет', rest)
             self.assertNotIn('auth-access-aside', rest)
             self.assertNotIn('by Minich', response.text)
             self.assertIn('name="username"', response.text)

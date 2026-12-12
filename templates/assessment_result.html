@@ -1,0 +1,20 @@
+<section class="rubric-result">
+  <header>
+    <h2>{{ row.student_name }}</h2>
+    <span>Учитель: {{ row.teacher_name }} · {{ updated }}</span>
+  </header>
+  <h3>Итого: {{ total }} / {{ maximum }} · Оценка: {{ grade if grade is not none else 'нет данных' }}</h3>
+  <p class="assessment-note">{{ row.note or 'Учитель опубликовал оценку без примечания.' }}</p>
+  <div class="rubric-rows">
+    {% for key, label, limit in criteria %}
+    {% set value = scores.get(key) %}
+    <div class="rubric-row">
+      <span>{{ label }}</span>
+      {% if value is not none %}
+      <progress aria-hidden="true" max="{{ limit }}" value="{{ value }}"></progress>
+      <strong>{{ value }} / {{ limit }}</strong>
+      {% else %}<span>Нет данных</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>

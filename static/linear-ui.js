@@ -110,17 +110,6 @@ dialog?.querySelector('[data-close-nav]').addEventListener('click',()=>dialog.cl
 dialog?.addEventListener('click',e=>{if(e.target===dialog)dialog.close();if(e.target.closest('[data-stage-link]'))dialog.close();});
 dialog?.addEventListener('close',()=>opener.focus({preventScroll:true}));
 
-const search = document.querySelector('[data-project-search]');
-if (search) {
-  const projects = [...document.querySelectorAll('[data-project-name]')];
-  const empty = document.querySelector('[data-search-empty]');
-  search.addEventListener('input', () => {
-    const query = search.value.trim().toLowerCase();
-    for (const project of projects) project.hidden = !project.dataset.projectName.includes(query);
-    empty.hidden = projects.some(project => !project.hidden);
-  });
-}
-
 const focusButton = document.querySelector('.studio-focus');
 if (focusButton) {
   const desk = focusButton.closest('.student-studio');

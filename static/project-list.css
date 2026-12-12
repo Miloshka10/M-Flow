@@ -1,0 +1,210 @@
+/* Project search and paging share the same controls in the cabinet and editor. */
+html body .project-list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 18px 0 12px;
+}
+
+html body .project-list-tools label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mflow-muted);
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+html body .project-list-tools label:first-of-type {
+  flex: 2 1 240px;
+  max-width: 400px;
+}
+
+html body .project-list-tools label:has(select) {
+  max-width: 245px;
+}
+
+html body .project-list-tools :is(input[type="search"], select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--mflow-field-line);
+  border-radius: 8px;
+  background: var(--mflow-surface);
+  color: var(--mflow-text);
+  padding: 8px 11px;
+  font-size: 16px;
+}
+
+.project-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+html body .project-list-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--mflow-action);
+  border-radius: 8px;
+  background: var(--mflow-action);
+  color: var(--mflow-on-action);
+  font-weight: 600;
+}
+
+.project-list-actions button svg {
+  width: 16px;
+  height: 16px;
+}
+
+html body .project-list-count {
+  color: var(--mflow-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin: 12px 0;
+}
+
+.project-list-empty {
+  border-block-start: 1px solid var(--mflow-line);
+  padding: 18px 0;
+  color: var(--mflow-muted);
+}
+
+html body :is(#my-projects, #teacher-projects, .ln-projects) > .page-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 12px;
+}
+
+html body :is(#my-projects, #teacher-projects, .ln-projects) > .page-links a {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  min-height: 44px;
+  border: 1px solid var(--mflow-line);
+  border-radius: 8px;
+  color: var(--mflow-text);
+  font-size: 13px;
+}
+
+html body :is(#my-projects, #teacher-projects, .ln-projects) > .page-links a:hover {
+  background: var(--mflow-raised);
+}
+
+:is(#my-projects, #teacher-projects, .ln-projects) > .page-links span {
+  color: var(--mflow-muted);
+  font-size: 13px;
+  padding-inline: 5px;
+}
+
+#my-projects {
+  scroll-margin-top: 54px;
+}
+
+html body.mf-v2 #my-projects .project-people-links {
+  border-top: 1px solid var(--mflow-line);
+  margin: 18px 0 0;
+  padding-top: 12px;
+  gap: 5px 16px;
+}
+
+#my-projects .project-people-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+html body.mf-v2 #teacher-projects .t-project {
+  margin: 8px 0;
+  padding: 14px 16px 9px;
+  border-radius: 10px;
+}
+
+html body.mf-v2 #teacher-projects .t-project-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+html body.mf-v2 #teacher-projects .t-project-head h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.teacher-project-meta {
+  margin: 4px 0;
+  color: var(--mflow-muted);
+  font-size: 13px;
+}
+
+.teacher-project-actions,
+.teacher-project-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+html body.mf-v2 #teacher-projects .teacher-board-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+html body.mf-v2 #teacher-projects .ui-project-more > summary {
+  min-height: 44px;
+  color: var(--mflow-muted);
+  font-size: 13px;
+}
+
+.ln-project-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ln-project-heading h1 {
+  margin: 0;
+}
+
+.ln-project-heading .lw-button {
+  min-height: 44px;
+}
+
+.ln-projects .ln-project-row {
+  min-height: 60px;
+  padding-block: 11px;
+}
+
+@media (max-width: 720px) {
+  html body .project-list-tools { gap: 8px; }
+  html body .project-list-tools label:first-of-type { flex-basis: 100%; max-width: none; }
+  html body .project-list-tools label:has(select) { max-width: none; }
+  html body .project-list-tools :is(label, .project-list-actions) { min-width: 0; }
+  html body.mf-v2 #teacher-projects .t-project-head { grid-template-columns: 1fr; gap: 2px; }
+  html body.mf-v2 #my-projects .project-tile {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    gap: 6px 10px;
+    padding-block: 12px;
+  }
+  html body.mf-v2 #my-projects .ds-project-identity { grid-column: 1 / -1; }
+  html body.mf-v2 #my-projects .project-tile .ui-state { justify-self: start; white-space: normal; }
+  html body.mf-v2 #my-projects .ds-row-progress { grid-column: 2; justify-self: end; text-align: end; }
+  html body.mf-v2 #my-projects .ds-row-progress .ds-stage-track { display: none; }
+}

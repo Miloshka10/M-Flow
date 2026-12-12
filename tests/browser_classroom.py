@@ -28,12 +28,13 @@ def classroom_server():
         'M_FLOW_TEACHER_USER': '',
         'M_FLOW_TEACHER_PASSWORD': '',
     }):
+        if os.environ.get('M_FLOW_TEST_OLLAMA') != '1':
+            os.environ.update(M_FLOW_OLLAMA_MODEL='browser-test', M_FLOW_REVIEW_PROVIDER='ollama')
         import app
-        app.app.config.update(SESSION_COOKIE_SECURE=False)
+        app.app.config.update(SESSION_COOKIE_SECURE=False, TEACHER_REGISTRATION_CODE='browser-only-registration-code')
         with closing(app.get_db()) as conn:
             password = generate_password_hash('browser-smoke-password')
             conn.executemany('INSERT INTO users(username,password,role) VALUES(?,?,?)', [
-                ('teacher-smoke', password, 'teacher'), ('student-smoke', password, 'student'),
                 ('outside-smoke', password, 'teacher'),
             ])
             conn.commit()
@@ -85,7 +86,35 @@ def exercise(browser, base):
     outsider = browser.new_page()
     for page in (teacher, student, outsider):
         page.set_default_timeout(8000)
+    # Registration itself is part of the end-to-end rehearsal.
+    for role, username, landing in [('teacher', 'teacher-smoke', '/teacher'), ('student', 'student-smoke', '/')]:
+        signup = browser.new_page(viewport={'width': 390, 'height': 844})
+        signup.goto(base + ('/teacher/register' if role == 'teacher' else '/register'))
+        if role == 'teacher':
+            signup.locator('#auth-teacher-code').fill('browser-only-registration-code')
+        signup.locator('#auth-username').fill(username)
+        signup.locator('#auth-password').fill('browser-smoke-password')
+        signup.locator('#auth-repeat-password').fill('browser-smoke-password')
+        signup.get_by_role('button', name='Создать аккаунт').click()
+        signup.wait_for_url(base + landing, timeout=8000)
+        signup.close()
+    print('PASS: new teacher and student registered through the public forms.')
+    teacher.goto(base + '/teacher/login')
+    teacher.get_by_role('link', name='Забыли пароль?').click()
+    expect(teacher.locator('#account-entry .cableway')).to_be_visible()
+    expect(teacher.locator('#account-entry .brand')).to_have_attribute('href', '/teacher/login')
     teacher.goto(base + '/login')
+    expect(teacher.locator('.scene-toggle')).to_have_count(0)
+    teacher.emulate_media(reduced_motion='reduce')
+    teacher.wait_for_function("document.querySelector('.near-car').getAnimations().length === 0")
+    teacher.emulate_media(reduced_motion='no-preference')
+    teacher.wait_for_function("document.querySelector('.near-car').getAnimations().some(a => a.playState === 'running')")
+    teacher.get_by_role('link', name='Зарегистрироваться', exact=True).click()
+    teacher.wait_for_url(base + '/register')
+    expect(teacher.locator('.cableway')).to_be_visible()
+    expect(teacher.locator('#auth-repeat-password')).to_be_visible()
+    teacher.get_by_role('link', name='Войти', exact=True).click()
+    teacher.wait_for_url(base + '/login')
     teacher.get_by_label('Логин', exact=True).fill('teacher-smoke')
     teacher.get_by_label('Пароль', exact=True).fill('browser-smoke-password')
     teacher.get_by_label('Пароль', exact=True).press('Enter')
@@ -96,7 +125,8 @@ def exercise(browser, base):
     teacher.get_by_role('button', name='Войти', exact=True).click()
     expect(teacher.get_by_role('heading', name='Кабинет учителя')).to_be_visible()
     expect(teacher.locator('main a[href="/teacher/review"]:visible').first).to_be_visible()
-    teacher.goto(base + '/groups')
+    teacher.get_by_role('link', name='Создать класс', exact=True).click()
+    expect(teacher.locator('#new-group input[name=name]')).to_be_visible()
     new_group = teacher.locator("details.ds-group-form")
     if not new_group.locator("input[name=name]").is_visible():
         new_group.locator("summary").click()
@@ -116,7 +146,8 @@ def exercise(browser, base):
     expect(teacher.get_by_role('heading', name='Прогресс класса')).to_be_visible()
 
     login(student, base + '/login', 'student-smoke')
-    student.goto(base + '/groups')
+    student.get_by_role('link', name='Ввести код группы').click()
+    expect(student.locator('#group-code input[name=code]')).to_be_visible()
     join_group = student.locator("details#group-code")
     if not join_group.locator("input[name=code]").is_visible():
         join_group.locator("summary").click()
@@ -146,6 +177,15 @@ def exercise(browser, base):
     teacher.get_by_role('button', name='Добавить критерий').click()
     expect(teacher.get_by_text(criterion, exact=True)).to_be_visible()
     editor_path = '/next' + project_path
+    student.goto(base + '/#my-projects')
+    expect(student.locator('.flow-planner')).to_be_hidden()
+    expect(student.locator('#my-projects input[type=search]')).to_be_in_viewport()
+    search = student.locator('#my-projects input[type=search]')
+    search.focus()
+    search.fill('Метеостанция')
+    search.press('Enter')
+    expect(search).to_have_value('Метеостанция')
+    expect(student.locator('#my-projects')).to_contain_text('Метеостанция')
     student.goto(base + editor_path)
     result_field = student.locator('textarea[name="result"]')
     evidence_note = student.locator('textarea[name^="evidence_note_"]')
@@ -170,6 +210,17 @@ def exercise(browser, base):
     assert urlsplit(student.url).path == editor_path
     student.get_by_label('Файлы для сдачи').set_input_files(
         [{'name': 'measurements.txt', 'mimeType': 'text/plain', 'buffer': b'Measurement v1'}, rich_test_uploads()[0]])
+    expect(student.locator('.stage-files')).to_contain_text('текст или распознавание скана')
+    expect(student.locator('.stage-files')).to_contain_text('извлечение текста')
+    evidence_file = student.get_by_label('Файл для критерия')
+    evidence_file.select_option(label='report.pdf')
+    student.get_by_role('button', name='Убрать measurements.txt').click()
+    expect(evidence_file).to_have_value('1')
+    expect(evidence_file.locator('option:checked')).to_have_text('report.pdf')
+    with student.expect_file_chooser() as picker:
+        student.get_by_role('button', name='Добавить ещё').click()
+    picker.value.set_files({'name': 'measurements.txt', 'mimeType': 'text/plain', 'buffer': b'Measurement v1'})
+    expect(evidence_file.locator('option:checked')).to_have_text('report.pdf')
     evidence_note.fill('Пока есть один замер.')
     student.get_by_label('Файл для критерия').select_option(label='measurements.txt')
     submit_stage(student, 'Первый результат замеров')
@@ -185,7 +236,9 @@ def exercise(browser, base):
     preview.value.close()
     with teacher.expect_popup() as marked:
         teacher.get_by_role('link', name='Посмотреть report.pdf в новой вкладке').click()
+    expect(marked.value.locator('[data-pin-help]')).to_be_visible(timeout=12000)
     marked.value.locator('#material-sheet img').click(position={'x': 40, 'y': 80})
+    expect(marked.value.locator('#draft-pin')).to_be_visible()
     marked.value.get_by_label('Замечание', exact=True).fill('Подпиши оси графика')
     marked.value.get_by_role('button', name='Отправить замечание').click()
     expect(marked.value.locator('.material-note')).to_contain_text('Подпиши оси графика')
@@ -211,8 +264,14 @@ def exercise(browser, base):
     remark = student.locator('#' + notice_target)
     expect(remark.get_by_text('Добавьте два замера и единицы измерения.', exact=True)).to_be_visible()
     expect(remark.get_by_text('Отправка №1', exact=False)).to_be_visible()
-    remark.get_by_role('link', name='К результату этапа').click()
-    expect(student.get_by_role('dialog').get_by_text('Добавьте два замера и единицы измерения.', exact=False)).to_be_visible()
+    resume = remark.get_by_role('link', name='К результату этапа')
+    student.wait_for_load_state('load')
+    resume.focus()
+    expect(resume).to_be_focused()
+    resume.press('Enter')
+    student.wait_for_url('**/next/project/*?stage=1')
+    assert '/next/project/' in student.url and 'stage=1' in student.url
+    expect(student.locator('.ln-stage-editor:visible')).to_contain_text('Добавьте два замера и единицы измерения.')
     note = 'Добавили три показания датчика A, единицы указаны в PDF.'
     student.get_by_label('Пояснение', exact=True).fill(note)
     student.get_by_label('Файлы для сдачи').set_input_files(
@@ -227,12 +286,13 @@ def exercise(browser, base):
     submit_stage(student, 'Средняя температура 20 градусов Цельсия', revision=True)
     teacher.goto(assignment_url)
     if real_analysis:
-        import subprocess
         teacher.get_by_role('checkbox', name='Разобрать · student-smoke').check()
         teacher.get_by_role('button', name='Разобрать выбранные сдачи').click()
-        expect(teacher.get_by_text('В очереди', exact=True)).to_be_visible()
-        subprocess.run([sys.executable, str(ROOT / 'class_analysis.py'), '--once'], check=True, timeout=180)
-        teacher.get_by_role('link', name='Обновить статусы').click()
+        for attempt in range(90):
+            if teacher.get_by_text('Разбор готов', exact=True).count():
+                break
+            teacher.wait_for_timeout(2000)
+            teacher.get_by_role('link', name='Обновить статусы').click()
         expect(teacher.get_by_text('Разбор готов', exact=True)).to_be_visible()
     teacher.get_by_role('link', name='Открыть сдачу').click()
     expect(teacher.locator('[data-version="current"]').get_by_text('Средняя температура 20 градусов Цельсия')).to_be_visible()
@@ -257,19 +317,25 @@ def exercise(browser, base):
         assert event.value.path().read_bytes() == files[1]['buffer']
         review_path = teacher.url
     if not real_analysis:
-        # Exercise the actual review form on CI without a model service.
-        import app
-        from submission_analysis import save_report
-        with closing(app.get_db()) as conn:
-            submission = conn.execute("""SELECT MAX(id) FROM work_history WHERE project_id=?
-                AND kind='stage' AND number=1 AND event='submit'""", (int(project_path.split('/')[-1]),)).fetchone()[0]
-            reviewer = conn.execute("SELECT id FROM users WHERE username='teacher-smoke'").fetchone()[0]
-            save_report(conn, submission, reviewer, 'browser-test', dict(summary='Сводка', checks=[], files=[],
-                        recommendation='Сверить файл', suggestions=['Укажи единицы измерения.']))
-            conn.commit()
-        teacher.reload()
-        comment = teacher.get_by_label('Комментарий ученикам')
-        use = teacher.get_by_role('button', name='В комментарий', exact=True)
+        from threading import Event
+        started, release = Event(), Event()
+        def demo_review(*args, **kwargs):
+            started.set()
+            assert release.wait(12)
+            return dict(summary='Сводка', checks=[], files=[], recommendation='Сверить файл',
+                        suggestions=['Укажи единицы измерения.'], question='Как рассчитано среднее?')
+        with patch('submission_analysis.analyze', side_effect=demo_review):
+            teacher.get_by_role('button', name='Запустить ИИ-разбор').click()
+            expect(teacher.locator('[data-analysis-pending]')).to_be_visible()
+            assert started.wait(5)
+            comment = teacher.get_by_label('Комментарий ученикам')
+            comment.fill('Мой черновик')
+            release.set()
+            expect(teacher.locator('#submission-analysis')).to_contain_text('Сводка', timeout=15000)
+            expect(comment).to_have_value('Мой черновик')
+        def copy_feedback(text):
+            return teacher.locator('#submission-analysis li').filter(has_text=text).get_by_role('button', name='В комментарий')
+        use = copy_feedback('Укажи единицы измерения.')
         comment.fill('А' * 2000)
         use.click()
         expect(comment).to_have_value('А' * 2000)
@@ -278,6 +344,8 @@ def exercise(browser, base):
         use.click()
         use.click()
         expect(comment).to_have_value('Хорошая таблица.\nУкажи единицы измерения.')
+        copy_feedback('Как рассчитано среднее?').click()
+        expect(comment).to_have_value('Хорошая таблица.\nУкажи единицы измерения.\nКак рассчитано среднее?')
         comment.fill('Хорошая таблица. Сохрани обозначения на защите.')
     teacher.get_by_label('Решение по критерию').select_option('confirmed')
     teacher.get_by_role('button', name='Принять этап').click()
@@ -318,7 +386,27 @@ def exercise(browser, base):
         expect(teacher.get_by_text(f'Готовый результат этапа {stage}', exact=True)).to_be_visible()
         teacher.get_by_role('button', name='Принять этап').click()
 
+    student.goto(base + project_path + '/preparation')
+    student.locator('#prep-problem').fill('Как сверить измерения?')
+    student.get_by_role('button', name='Репетиция с таймером').click()
+    dialog = student.get_by_role('dialog')
+    expect(dialog).to_contain_text('Как сверить измерения?')
+    dialog.get_by_role('button', name='Пауза').click()
+    dialog.get_by_role('button', name='Дальше').click()
+    expect(dialog.get_by_role('heading')).to_contain_text('2 / 5')
+    dialog.get_by_role('button', name='Назад').click()
+    student.keyboard.press('Escape')
+    expect(dialog).not_to_be_visible()
+    expect(student.locator('#prep-problem')).to_have_value('Как сверить измерения?')
+    student.get_by_role('button', name='Сохранить план').click()
+    expect(student.locator('#prep-problem')).to_have_value('Как сверить измерения?')
     student.goto(base + project_path + '/passport')
+    sections = student.get_by_role('button', name='Разделы проекта')
+    expect(sections).to_have_attribute('aria-expanded', 'false')
+    sections.click()
+    expect(student.get_by_role('navigation', name='Разделы проекта')).to_be_visible()
+    sections.click()
+    expect(student.get_by_role('navigation', name='Разделы проекта')).to_be_hidden()
     expect(student.get_by_role('link', name='Открыть презентацию')).to_have_attribute('href', 'https://example.com/slides')
     student.get_by_role('button', name='Сохранить версию для защиты').click()
     expect(student.locator('.passport-cover').get_by_text('Версия 2', exact=False)).to_be_visible()
@@ -342,8 +430,15 @@ def exercise(browser, base):
     teacher.get_by_role('link', name='Выставить оценку').click()
     teacher.get_by_label('ФИО ученика').fill('Тестовый ученик')
     from grading import CRITERIA
+    teacher.locator('select[name="criterion_1"]').select_option('0')
+    teacher.get_by_role('button', name='Опубликовать оценку').click()
+    expect(teacher.locator('select[name="criterion_2"]')).to_be_focused()
+    expect(teacher.locator('#assessment-total')).to_have_text('Итого: 0 / 45')
+    expect(teacher.locator('#assessment-form progress')).to_have_attribute('value', '1')
     for key, _, maximum in CRITERIA:
         teacher.locator(f'select[name="criterion_{key}"]').select_option(str(maximum))
+    expect(teacher.locator('#assessment-total')).to_have_text('Итого: 45 / 45 · Оценка: 5')
+    expect(teacher.get_by_role('button', name='К пропуску')).to_have_count(0)
     teacher.get_by_role('button', name='Опубликовать оценку').click()
     expect(teacher.get_by_text('Оценка опубликована.', exact=True)).to_be_visible()
     teacher.get_by_role('link', name='К заданию').click()
@@ -353,13 +448,59 @@ def exercise(browser, base):
     student.get_by_role('link', name='Посмотреть свои оценки').click()
     expect(student.get_by_text('Итого: 45 / 45 · Оценка: 5')).to_be_visible()
 
+    student.goto(base + project_path + '/finish')
+    expect(student.locator('.finish-summary')).to_contain_text('Проект завершён')
+    expect(student.locator('.finish-summary')).to_contain_text('45 / 45')
+    expect(student.locator('.finish-passport')).to_contain_text('Версия 2')
+    assert student.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
+    print('PASS: rehearsal timer, presentation notes and personal summary.')
     login(outsider, base + '/teacher/login', 'outside-smoke')
     assert outsider.goto(first_passport).status == 403
-    for path in (urlsplit(assignment_url).path, project_path, project_path + '/history', project_path + '/assessment'):
+    for path in (urlsplit(assignment_url).path, project_path, project_path + '/history', project_path + '/assessment', project_path + '/finish'):
         assert outsider.goto(base + path).status == 403, path
     if real_analysis:
         assert outsider.goto(review_path).status == 403
         print('PASS: real Ollama report, PDF original download, XLSX and OCR coverage, private report history.')
+    # Disposable mailbox only. No transport or external recipient is used.
+    import app
+    from account_mail import MailSettings
+    from account_recovery_cases import Mailbox
+    box = Mailbox()
+    with patch.dict(app.app.config, MAIL_SETTINGS=MailSettings('smtp.invalid', 587, 'fake', 'fake',
+                    'sender@example.org', base, 'starttls'), MAIL_DISPATCHER=box):
+        student.goto(base + '/profile/email')
+        student.locator('#recovery-email').fill('student@example.org')
+        student.locator('input[name=password]').fill('browser-smoke-password')
+        student.get_by_role('button', name='Отправить подтверждение').click()
+        student.wait_for_load_state('load')
+        box.flush()
+        student.goto(base + '/email/confirm#token=' + box.token())
+        student.get_by_role('button', name='Подтвердить', exact=True).click()
+        expect(student.locator('[data-access-state=confirmed]')).to_be_visible()
+        recovery = browser.new_page(viewport={'width': 360, 'height': 820})
+        recovery.set_default_timeout(10000)
+        recovery.goto(base + '/forgot-password')
+        recovery.locator('#recover-name').fill('student-smoke')
+        recovery.locator('#recover-email').fill('student@example.org')
+        recovery.locator('.auth-submit').click()
+        expect(recovery.locator('[data-access-state=sent]')).to_be_visible()
+        box.flush()
+        recovery.goto(base + '/reset-password#token=' + box.token())
+        recovery.locator('#reset-password').fill('new-browser-password')
+        assert not urlsplit(recovery.url).fragment
+        recovery.locator('#reset-repeat').fill('new-browser-password')
+        recovery.get_by_role('button', name='Сменить пароль').click()
+        recovery.get_by_role('link', name='Перейти ко входу').click()
+        recovery.locator('#auth-username').fill('student-smoke')
+        recovery.locator('#auth-password').fill('new-browser-password')
+        recovery.locator('.auth-submit').click()
+        recovery.wait_for_url(base + '/')
+        recovery.goto(base + project_path + '/finish')
+        expect(recovery.locator('.finish-summary')).to_contain_text('45 / 45')
+        student.goto(base + project_path + '/finish')
+        assert urlsplit(student.url).path == '/login'
+        recovery.close()
+    print('PASS: mailbox confirmation, password reset, revoked session and preserved grade.')
     print('PASS: criteria, revised evidence in the teacher review, mobile passport, saved versions and presentation.')
     print('PASS: class assignment, consent, five stages, return and resubmission, defense, grade and outsider isolation.')
 

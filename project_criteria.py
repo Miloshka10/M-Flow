@@ -433,7 +433,7 @@ def review_fields(project_id, criteria, files, values=None, report=None):
         select_file = (f'<label>Подтверждающий файл<select name="criterion_file_{cid}">'
                        f'<option value="">Файл ученика, если выбран</option>{sources}</select></label>' if files else '')
         items.append(f'''<fieldset class="criterion-fields"><legend>{escape(row["title"])}</legend>
-            {feedback(row)}{response}{evidence(project_id, row)}{comparison}{ai}
+            {feedback(row)}{response}{evidence(project_id, row)}{comparison}<div data-criterion-quote="{cid}">{ai}</div>
             <label>Решение по критерию<select name="criterion_status_{cid}">
                 <option value="">Выбрать решение</option>{choices}</select></label>
             <label>Комментарий к критерию<textarea name="criterion_note_{cid}" rows="2" maxlength="{NOTE_LIMIT}">{escape(note)}</textarea></label>

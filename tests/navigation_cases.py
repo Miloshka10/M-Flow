@@ -1,9 +1,58 @@
 """Shared navigation and home-state checks on disposable SQLite/PostgreSQL."""
 from contextlib import closing
+from html import unescape
 import re
+from interface import icon
 
 
 class NavigationCases:
+    def test_project_lists_page_results_and_search_beyond_first_page(self):
+        project_ids = range(40, 67)
+        student = 3
+        teacher = 1
+        with closing(self.module.get_db()) as conn:
+            conn.executemany('INSERT INTO projects(id,name,owner_id) VALUES(?,?,?)',
+                             [(pid, f'Мастерская {pid:03}', student) for pid in project_ids])
+            conn.executemany('INSERT INTO project_members(project_id,user_id) VALUES(?,?)',
+                             [(pid, uid) for pid in project_ids for uid in (student, teacher)])
+            conn.execute("INSERT INTO project_stages(project_id,number,state) VALUES(40,1,'review')")
+            conn.commit()
+        before = self.database_snapshot()
+
+        lists = (
+            (student, '/', 'project_page', r'data-project-url="/project/(\d+)"', '?project_q=МАСТЕРСКАЯ+040&project_state=review'),
+            (teacher, '/teacher', 'project_page', r'href="/project/(\d+)" class="teacher-board-link"', '?q=МАСТЕРСКАЯ+040&focus=review'),
+            (student, '/next', 'page', r'class="ln-project-row" href="/next/project/(\d+)"', '?q=mfl-040'),
+        )
+        for uid, path, page_key, card, search in lists:
+            with self.subTest(path=path):
+                self.sign_in(uid)
+                first = self.client.get(path)
+                next_page = re.search(r'<a href="([^"]+)">Следующая страница</a>', first.text)
+                self.assertIsNotNone(next_page)
+                self.assertIn(f'{page_key}=2', next_page[1])
+                second = self.client.get(unescape(next_page[1]))
+                self.assertEqual(second.status_code, 200)
+                last = self.client.get(f'{path}?{page_key}=999')
+                self.assertEqual(re.findall(card, first.text), [str(pid) for pid in range(66, 54, -1)])
+                self.assertEqual(re.findall(card, second.text), [str(pid) for pid in range(54, 42, -1)])
+                self.assertEqual(re.findall(card, last.text), ['42', '41', '40', '2', '1'])
+                self.assertIn('Страница 3 из 3', last.text)
+                self.assertEqual(re.findall(card, self.client.get(path + search).text), ['40'])
+                self.assertNotIn('Private project', first.text)
+        self.assertEqual(self.database_snapshot(), before)
+
+    def test_new_project_opens_in_focus_even_with_another_project_to_revise(self):
+        with closing(self.module.get_db()) as conn:
+            conn.execute("""INSERT INTO project_stages(project_id,number,state,reviewed_by,teacher_comment)
+                            VALUES(1,1,'progress',1,'Уточни цель')""")
+            conn.commit()
+        self.sign_in(3)
+        self.assertIn('<h2 id="focus-name">Owned project</h2>', self.client.get('/').text)
+        response = self.post('/add_project', data={'name': 'Мой новый проект'})
+        self.assertRegex(response.location, r'^/\?project=[0-9]+#home-project$')
+        self.assertIn('<h2 id="focus-name">Мой новый проект</h2>', self.client.get(response.location).text)
+
     def test_home_cards_track_review_and_defense_not_task_percent(self):
         self.sign_in(3)
         def state():
@@ -70,6 +119,7 @@ class NavigationCases:
                     self.assertEqual(page.status_code, 200)
                     self.assertIn('class="mf-v2 ui-authenticated"', page.text)
                     self.assertEqual(page.text.count('/static/interface.css'), 1)
+                    self.assertEqual(page.text.count('/static/flow.css'), 1)
                     self.assertEqual(page.text.count('class="ui-profile-link" href="/profile"'), 1)
                     self.assertNotIn('id="account-panel"', page.text)
                     ids = re.findall(r'(?<![-\w])id="([^"]+)"', page.text)
@@ -158,12 +208,13 @@ class NavigationCases:
         self.assertEqual(self.post('/project/2/stages', data=dict(number=1, revision=0, action='save', result='Тема')).status_code, 302)
         draft = self.home_focus()
         self.assertIn('data-home-step="ready"', draft)
-        self.assertIn('class="btn" href="/project/2/stages#stage-1-result">Отправить учителю', draft)
+        self.assertIn('class="btn" href="/next/project/2?stage=1">Проверить и отправить', draft)
         self.assertIn('class="student-path-step work" aria-current="step"', draft)
         self.assertEqual(self.post('/project/2/stages', data=dict(number=1, revision=1, action='submit', result='Тема')).status_code, 302)
         review = self.home_focus()
         self.assertIn('data-home-step="await-review"', review)
         self.assertIn('class="student-path-step review" aria-current="step"', review)
+        self.assertIn(icon('clock'), review)
         self.assertNotIn('class="btn"', review)
         self.sign_in(1)
         self.post('/project/2/stages', data=dict(number=1, revision=2, action='return', teacher_comment='Уточни <цель>'))
@@ -171,6 +222,8 @@ class NavigationCases:
         self.assertIn('data-home-step="revise"', focus)
         self.assertIn('Уточни &lt;цель&gt;', focus)
         self.assertIn('class="student-path-step revision" aria-current="step"', focus)
+        self.assertIn(icon('return'), focus)
+        self.assertEqual(focus.count(icon('lock')), 4)
         self.assertIn('class="btn" href="/next/project/2?stage=1">Исправить работу', focus)
         self.assertIn('href="/next/project/2?stage=1"', self.client.get('/?project=2').text)
         self.sign_in(3)
@@ -185,8 +238,11 @@ class NavigationCases:
         self.sign_in(1)
         self.post('/project/2/stages', data=dict(number=1, revision=4, action='accept'))
         focus = self.home_focus()
-        self.assertIn('/project/2/stages#stage-2', focus)
+        self.assertIn('/next/project/2?stage=2', focus)
         self.assertIn('class="student-path-step accepted"', focus)
+        self.assertIn('href="/next/project/2?stage=1"', focus)
+        self.assertIn('href="/next/project/2?stage=2"', focus)
+        self.assertNotIn('href="/next/project/2?stage=3"', focus)
 
     def test_home_finished_stages_and_defense_use_only_own_published_grade(self):
         self.add_candidate()
@@ -210,6 +266,12 @@ class NavigationCases:
         self.assertIn('Опубликованной оценки пока нет', self.home_focus())
         self.assertNotIn('Чужая оценка', self.home_focus())
         self.assertNotIn('data-home-step="completed"', self.home_focus())
+        self.sign_in(3)
+        summary = self.client.get('/project/2/finish').text
+        self.assertIn('Защита принята', summary)
+        self.assertIn('Оценка ещё не опубликована', summary)
+        self.assertNotIn('45 / 45', summary)
+        self.assertNotIn('Проект завершён', summary)
         with closing(self.module.get_db()) as conn:
             conn.execute("UPDATE project_assessments SET state='published' WHERE project_id=2 AND student_id=3")
             conn.commit()
@@ -220,13 +282,20 @@ class NavigationCases:
         self.assertIn('href="/project/2/defense"', finish)
         self.assertIn('class="btn" href="/project/2/assessment">Посмотреть свои оценки', finish)
         self.assertNotIn('Чужая оценка', finish)
+        summary = self.client.get('/project/2/finish').text
+        self.assertIn('45 / 45', summary)
+        self.assertIn('Проект завершён', summary)
+        self.assertNotIn('Чужая оценка', summary)
+        self.assertNotIn('<textarea', summary)
+        self.sign_in(2)
+        self.assertEqual(self.client.get('/project/2/finish').status_code, 403)
 
     def test_home_empty_entry_and_missing_teacher_keep_workflow_available(self):
         self.add_candidate()
         self.sign_in(4)
         before = self.database_snapshot()
         page = self.client.get('/').text
-        for text in ('У тебя пока нет проектов', '/groups#group-code', 'Ввести код группы', 'Создать проект', '/teams#team-invitations'):
+        for text in ('У тебя пока нет проектов', '/groups?join=1#group-code', 'Ввести код группы', 'Создать проект', '/teams#team-invitations'):
             self.assertIn(text, page)
         self.assertIn('id="student-results"', page)  # The sidebar result link must have a target even before the first project.
         self.assertIn('id="my-projects"', page)
@@ -296,6 +365,17 @@ class NavigationCases:
             self.assertIn('/project/2/history', page)
             self.assertIn('/project/2/assessment', self.client.get('/project/2/preparation').text)
 
+    def test_muted_work_is_visible_only_in_full_feed_even_on_first_page(self):
+        self.stage_post(3)
+        self.sign_in(1)
+        with closing(self.module.get_db()) as conn:
+            conn.execute('INSERT INTO notification_preferences(user_id,muted) VALUES(1,1)')
+            conn.commit()
+        page = self.client.get('/notifications').text
+        header, inbox = page.split('class="notifications-page"', 1)
+        self.assertNotIn('work=stage-1-1', header)
+        self.assertIn('work=stage-1-1#review-detail', inbox)
+
     def test_structure_result_actions_and_old_notifications_open_the_result(self):
         from notifications import notification_target
         with closing(self.module.get_db()) as conn:
@@ -303,7 +383,7 @@ class NavigationCases:
             conn.commit()
         self.sign_in(3)
         for path in ('/?project=2','/project/2','/?result_project=2#student-results'):
-            self.assertIn('href="/project/2/stages#stage-1-result"', self.client.get(path).text)
+            self.assertIn('href="/next/project/2?stage=1"', self.client.get(path).text)
         for target in ('/project/2/stages', '/project/2/stages#stage-1'):
             self.assertEqual(notification_target(dict(target=target, project_id=2, event_key='stage:2:1:2')), '/project/2/stages#stage-1-result')
         self.sign_in(1)
@@ -330,7 +410,7 @@ class NavigationCases:
     def test_structure_new_student_keeps_team_invitations_without_duplicate_join(self):
         self.add_candidate(); self.sign_in(4)
         page = self.client.get('/').text
-        self.assertEqual(page.count('href="/groups#group-code"'), 1)
+        self.assertEqual(page.count('href="/groups?join=1#group-code"'), 1)
         self.assertIn('href="/teams#team-invitations"', page)
         self.assertIn('href="/teams#people"', page)
         directory = self.client.get('/teams').text

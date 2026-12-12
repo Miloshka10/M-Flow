@@ -1,0 +1,45 @@
+/* Alpine scene shared by both account forms. */
+.cableway {
+  --zenith: #0a1d26;
+  --upper: #2a5057;
+  --lower: #83948a;
+  --horizon: #e9b18b;
+  --cloud: #a7b3a5;
+  --disc: #ffe4af;
+  --windows: #ffc471;
+  --far: #627976;
+  --ice: #ffe0bc;
+  --ridge: #254854;
+  --mist: #91a59a;
+  --river: #b6c0a5;
+  --distant: #35545b;
+  --hill: #335357;
+  --forest: #233f44;
+  --woods: #183137;
+  --near: #0f2529;
+  --front: #08191b;
+}
+html[data-theme="light"] .cableway {
+  --zenith: #538180;
+  --upper: #abc5b8;
+  --lower: #f4d0a6;
+  --horizon: #ffdfa8;
+  --cloud: #fff7db;
+  --disc: #ff8749;
+  --windows: #a2bdb2;
+  --far: #b9b19c;
+  --ice: #fffae5;
+  --ridge: #597376;
+  --mist: #e6dabc;
+  --river: #ffdf97;
+  --distant: #708980;
+  --hill: #658078;
+  --forest: #476664;
+  --woods: #315752;
+  --near: #1d3c38;
+  --front: #102b28;
+}
+html[data-theme="dark"] .day-sky,
+html[data-theme="light"] .night-sky { display: none; }
+.cableway .glint { transform-box: fill-box; transform-origin: center; }
+.cableway .day-sky path { transform-box: fill-box; transform-origin: bottom; }

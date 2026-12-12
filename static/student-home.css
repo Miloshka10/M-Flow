@@ -21,32 +21,11 @@ html body.mf-v2 .student-home-status.review { color: var(--ui-review); }
 html body.mf-v2 .student-home-status.revision { color: var(--mf-warning); }
 html body.mf-v2 .student-home-status.accepted { color: var(--ui-success); }
 
-html body.mf-v2 .student-home-brief {
-  display: grid;
-  gap: 16px;
-  align-items: start;
-}
-
-html body.mf-v2 :is(.student-home-identity, .student-home-next) { min-width: 0; }
 html body.mf-v2 .student-home-stage {
   display: block;
   margin-bottom: 3px;
   color: var(--mf-muted);
   font-size: 13px;
-}
-
-html body.mf-v2 .student-home-next > .student-home-note:first-child { margin-top: 0; }
-html body.mf-v2 .student-home-next > .student-home-actions:first-child { margin-top: 0; }
-
-@container (min-width: 680px) {
-  html body.mf-v2 .student-home-brief {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: clamp(20px, 4cqw, 44px);
-  }
-  html body.mf-v2 .student-home-next {
-    border-inline-start: 1px solid var(--mf-line);
-    padding-inline-start: clamp(16px, 3cqw, 32px);
-  }
 }
 
 html body.mf-v2 .student-home-note {
@@ -98,19 +77,6 @@ html body.mf-v2 .student-home-actions .btn { margin: 0; }
 
 html body.mf-v2 .student-home-path { border-top: 1px solid var(--mf-line); }
 html body.mf-v2 .student-home-path h3 { margin: 0 0 12px; }
-.student-path-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.student-path-dial { width:104px; height:36px; }
-.student-path-strip { display:none; }
-.student-path-dial path[class] { stroke-width:3; stroke-linecap:round; }
-.student-path-dial .dial-locked { opacity:.32; }
-.student-path-dial .dial-review, .student-path-dial .dial-work, .student-path-dial .dial-revision { stroke-width:6; }
-@media (max-width:650px) {
-  .student-path-dial { display:none; }
-  .student-path-strip { display:flex; align-items:center; gap:3px; }
-  .student-path-strip i { width:13px; height:6px; background:currentColor; border-radius:2px; }
-  .student-path-strip .dial-locked { background:transparent; border:1px solid var(--mf-line); }
-  .student-path-strip .dial-accepted { height:3px; }
-}
 html body.mf-v2 .student-home-path ol {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -135,11 +101,6 @@ html body.mf-v2 .student-path-step small {
   color: var(--mf-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
-}
-
-html body.mf-v2 .student-path-step[aria-current] {
-  background: var(--mf-accent-soft);
-  box-shadow: inset 0 -2px var(--mf-accent);
 }
 
 html body.mf-v2 .student-path-step.review small { color: var(--ui-review); }
@@ -281,15 +242,6 @@ html body.mf-v2 .student-finish-links {
 }
 html body.mf-v2 .student-finish-links .btn { margin: 0; }
 
-@media (max-width: 650px), (min-width: 801px) and (max-width: 1040px) {
-  html body.mf-v2 .student-home-path ol { grid-template-columns: minmax(0, 1fr); }
-  html body.mf-v2 .student-path-step {
-    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 36%);
-    align-items: center;
-  }
-  html body.mf-v2 .student-path-step small { grid-column: 3; text-align: end; }
-}
-
 @media (max-width: 480px) {
   html body.mf-v2 .student-home-actions .btn { padding-inline: 10px; }
 }
@@ -298,17 +250,4 @@ html body.mf-v2 .student-finish-links .btn { margin: 0; }
   html body.mf-v2 .student-path-step[aria-current] { outline: 1px solid CanvasText; }
 }
 
-html body.mf-v2 .student-home-focus .student-home-current {
-  background:var(--mf-card);
-  border-radius:12px 12px 0 0;
-}
-html body.mf-v2 .student-home-focus .student-home-path { padding-block:16px; }
-html body.mf-v2 .student-home-focus #focus-name { font-size:clamp(23px,2.1vw,32px); line-height:1.16; }
 html body.mf-v2 .student-home-focus .student-home-feedback p { font-size:15px; line-height:1.55; }
-html body.mf-v2 .student-home-path .student-path-dial { display:none; }
-html body.mf-v2 .student-home-path .student-path-step[aria-current] {
-  background:var(--mf-panel); box-shadow:none; border-radius:8px;
-}
-html body.mf-v2 .student-home-path .student-path-step[aria-current] .student-path-marker {
-  background:var(--mf-action); color:var(--ui-on-action);
-}

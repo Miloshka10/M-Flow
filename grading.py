@@ -18,6 +18,7 @@ CRITERIA = (
     ("11", "Качество презентации", 2),
     ("12", "Отзыв вуза / предприятия", 1),
 )
+GRADE_BANDS = ((39, 5), (30, 4), (21, 3), (0, 2))
 MAX_SCORE = sum(maximum for _, _, maximum in CRITERIA)
 
 
@@ -41,7 +42,7 @@ def summarize(scores):
     total = sum(scores.get(key) or 0 for key, _, _ in CRITERIA)
     grade = None
     if complete:
-        grade = 5 if total >= 39 else 4 if total >= 30 else 3 if total >= 21 else 2
+        grade = next((mark for minimum, mark in GRADE_BANDS if total >= minimum), 2)
     return total, grade
 
 

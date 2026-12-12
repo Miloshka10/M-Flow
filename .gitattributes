@@ -1,3 +1,5 @@
 demo_materials/*.pdf binary
 start_cloud_demo.sh text eol=lf
 scripts/demo-bin/tesseract text eol=lf
+static/bike-demo.pdf binary
+static/bike-demo.mp4 binary

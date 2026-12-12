@@ -91,7 +91,8 @@ jobs:
           python tests/postgres_restore_drill.py
 
   classroom-browser:
-    runs-on: ubuntu-latest
+    # Playwright's Chromium font packages are available on this runner image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

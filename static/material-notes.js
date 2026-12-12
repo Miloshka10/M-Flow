@@ -12,6 +12,8 @@ if (sheet && draftPin) {
         draftPin.style.left = x + '%';
         draftPin.style.top = y + '%';
         draftPin.hidden = false;
+        form.querySelector('[data-pin-help]').textContent = 'Метка поставлена. Чтобы переместить её, нажмите на другое место.';
         form.elements.message.focus();
     });
+    form.querySelector('[data-pin-help]').hidden = false;
 }

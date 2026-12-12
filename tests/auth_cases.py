@@ -25,7 +25,13 @@ class AuthSecurityCases:
         before = self.database_snapshot()
         for path in ('/login', '/teacher/login'):
             page = self.client.get(path).text
-            self.assertEqual(page.count('href="/forgot-password"'), 1)
+            recovery = '/forgot-password?role=teacher' if path.startswith('/teacher') else '/forgot-password'
+            self.assertEqual(page.count(f'href="{recovery}"'), 1)
+            recovery_page = self.client.get(recovery).text
+            self.assertIn('id="account-entry"', recovery_page)
+            self.assertIn('class="cableway"', recovery_page)
+            self.assertIn(f'href="{path}"', recovery_page)
+            self.assertEqual(recovery_page.count('data-theme-toggle'), 1)
             self.assertLess(page.index('for="auth-password"'), page.index('Забыли пароль?'))
             self.assertLess(page.index('Забыли пароль?'), page.index('id="auth-password"'))
             self.assertIn('data-theme-toggle', page)

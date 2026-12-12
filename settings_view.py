@@ -7,7 +7,7 @@ SECTIONS = (
     ('appearance', 'settings', ('Язык и оформление', 'Language and appearance')),
     ('notifications', 'bell', ('Уведомления', 'Notifications')),
     ('account', 'profile', ('Аккаунт и безопасность', 'Account and security')),
-    ('help', 'tasks', ('Помощь', 'Help')),
+    ('help', 'help', ('Помощь', 'Help')),
 )
 
 QUESTIONS = {
@@ -84,8 +84,8 @@ def render_settings(header, user, section, lang, muted, csrf, saved):
         panel = render_appearance(en, csrf)
     elif section == 'account':
         account_links = (('/profile', 'profile', ('Профиль', 'Profile')),
-                         ('/profile#change-password', 'settings', ('Сменить пароль', 'Change password')),
-                         ('/profile/email', 'link', ('Почта для восстановления', 'Recovery email')))
+                         ('/profile#change-password', 'key', ('Сменить пароль', 'Change password')),
+                         ('/profile/email', 'mail', ('Почта для восстановления', 'Recovery email')))
         panel = '<div class="settings-links">' + ''.join(
             f'<a href="{href}">{icon(symbol)}<span>{labels[en]}</span>{icon("arrow")}</a>'
             for href, symbol, labels in account_links) + '</div>'

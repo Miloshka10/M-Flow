@@ -1,0 +1,22 @@
+<div class="auth-page account-entry auth-mode-{{ mode }}" id="account-entry"{% if state %} data-access-state="{{ state }}"{% endif %}>
+  {{ header|safe }}
+  <main class="entry-card" id="main-content" tabindex="-1" aria-labelledby="entry-heading">
+    <div class="entry-form">
+      <h1 id="entry-heading">{{ title }}</h1>
+      {% if roles %}
+      <nav class="entry-roles" aria-label="Выбор роли">
+      {% for key, url, label, symbol in roles %}
+        <a href="{{ url }}"{% if key == role %} aria-current="page"{% endif %}>{{ symbol|safe }}<span>{{ label }}</span></a>
+      {% endfor %}
+      </nav>
+      {% endif %}
+      {{ error|safe }}
+      {{ form|safe }}
+      {% if switch_url %}<p class="auth-footer">{{ switch_text }} <a href="{{ switch_url }}">{{ switch_label }}</a></p>{% endif %}
+    </div>
+    <div class="entry-graphic" aria-hidden="true">
+      {% include 'login_landscape.svg' %}
+    </div>
+  </main>
+  {{ footer|safe }}
+</div>

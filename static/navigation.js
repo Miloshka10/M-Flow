@@ -27,11 +27,32 @@ document.addEventListener('DOMContentLoaded', () => {
   window.matchMedia('(max-width: 800px)').addEventListener('change', () => {
     panels.forEach(panel => close(panel, panel.open && panel.contains(document.activeElement)));
   });
-  // Both links share the board URL; its fragment identifies the tasks section.
+  const finish = document.querySelector('.ui-finish-navigation');
+  if (finish && finish.previousElementSibling?.matches('.project-navigation')) {
+    const nav = finish.previousElementSibling;
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'project-sections-toggle secondary';
+    toggle.textContent = 'Разделы проекта';
+    nav.id = 'project-sections';
+    toggle.setAttribute('aria-controls', nav.id);
+    nav.before(toggle);
+    const narrow = window.matchMedia('(max-width: 650px)');
+    function setExpanded(expanded) {
+      toggle.setAttribute('aria-expanded', String(expanded));
+      if (!expanded && nav.contains(document.activeElement)) toggle.focus();
+    }
+    toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') !== 'true'));
+    narrow.addEventListener('change', () => setExpanded(!narrow.matches));
+    setExpanded(!narrow.matches);
+  }
+
+  // Task fragments can change the active tab only on the overview itself.
   function syncProjectTab() {
     const overview = document.querySelector('[data-project-tab="overview"]');
     const tasks = document.querySelector('[data-project-tab="tasks"]');
     if (!overview || !tasks || ![overview, tasks].some(link => link.hasAttribute('aria-current'))) return;
+    if (location.pathname !== overview.pathname) return;
     const onTasks = location.hash.startsWith('#task-');
     overview.toggleAttribute('aria-current', !onTasks);
     tasks.toggleAttribute('aria-current', onTasks);

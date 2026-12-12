@@ -28,19 +28,16 @@ function run(document, location = {hash: ''}) {
 // Anonymous pages must not gain authenticated behavior.
 run({body: {hasAttribute: () => false}, querySelector() { throw Error('Anonymous page queried'); }});
 
-// Hash navigation, searching and status filtering must work together.
-const search = element({value: '',focus(){this.focused=true;}}), filter = element({value: 'all'}), clear = element();
-const cards = [element({dataset: {projectName: 'Умная теплица', projectTone: 'revision'}}),
-  element({dataset: {projectName: 'Карта школы', projectTone: 'review'}})];
-const empty = element(), results = element({open: false});
-const projectLink = element({href: '/?project=2#home-project', 'aria-current': 'true', dataset: {projectUrl: '/project/2'}});
-const tools = element({hidden: true, querySelector: selector => selector.includes('search') ? search : filter});
+// Hash navigation can switch a server-rendered result between focus and project access.
+const results = element({open: false});
+const projectLink = element({href: '/project/2', 'aria-current': 'true',
+  dataset: {projectUrl: '/project/2', projectHomeUrl: '/?project=2#home-project'}});
 const heading = element({dataset:{homeTitle:'Привет, ученик.'},focus(){this.focused=true;}});
 const context = element();
 const createLink=element(),createPanel=element({open:false,scrollIntoView(){}}),createName=element({focus(){this.focused=true;}});
 const main = element({dataset: {suiteView: 'home'},
-  querySelector: selector => ({'#dashboard-title':heading,'.ds-project-tools': tools, '.home-details': results, '[data-project-empty]': empty,'[data-clear-projects]':clear})[selector],
-  querySelectorAll: selector => selector === '[data-project-url]' ? [projectLink] : cards});
+  querySelector: selector => ({'#dashboard-title':heading, '.home-details': results})[selector],
+  querySelectorAll: selector => selector === '[data-project-url]' ? [projectLink] : []});
 const location = {hash: '#my-projects'};
 const document = {title:'Привет, ученик. — M-Flow',body: {hasAttribute: () => true, dataset: {}},
   querySelector: selector => selector === '[data-suite-dashboard]' ? main : selector==='[data-shell-location]'?context:null,
@@ -52,17 +49,6 @@ assert.equal(projectLink.href, '/project/2');
 assert.equal(heading.textContent,'Мои проекты');
 assert.equal(document.title,'Мои проекты — M-Flow');
 assert.equal(context.textContent,'Мои проекты');
-assert.equal(tools.hidden, false);
-search.value = '  ТЕПЛИЦА  '; search.handlers.input();
-assert.deepEqual(cards.map(card => card.hidden), [false, true]);
-filter.value = 'review'; filter.handlers.change();
-assert.equal(empty.hidden, false);
-clear.handlers.click();
-assert.equal(search.focused,true);
-assert.deepEqual(cards.map(card=>card.hidden),[false,false]);
-filter.value='review';
-search.value = ''; search.handlers.input();
-assert.deepEqual(cards.map(card => card.hidden), [true, false]);
 location.hash = '#student-results'; window.handlers.hashchange();
 assert.equal(main.dataset.suiteView, 'results'); assert.equal(results.open, true);
 assert.equal(heading.textContent,'Мои результаты');assert.equal(heading.focused,true);
@@ -83,9 +69,6 @@ location.hash='';window.handlers.hashchange();
 assert.equal(main.dataset.suiteView,'home');
 createLink.handlers.click({ctrlKey:true});
 assert.equal(location.hash,'','Modified links keep native navigation');
-main.querySelectorAll=()=>[];
-run(document);
-assert.equal(tools.hidden,true,'An empty project list must not show useless filters');
 
 // Switching preparation parts preserves every original field in the secured form.
 const fields = Array.from({length: 5}, (_, index) => element({name: 'part_' + index, value: 'Saved text ' + index}));
@@ -109,4 +92,4 @@ form.handlers.invalid({target: fields[4]});
 assert.equal(points[4].hidden, false);
 assert.equal(nav.children[4]['aria-pressed'], 'true');
 assert.ok(nav.children.every(button => button.type === 'button'));
-console.log('Design suite checks passed: navigation, combined filters, original form fields and validation.');
+console.log('Design suite checks passed: navigation, original form fields and validation.');

@@ -15,7 +15,7 @@
   {% if ticket %}
     <form method="post" action="{{ path }}/notes" data-guard-draft class="material-note-form">
       <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="ticket" value="{{ ticket }}">
-      {% if image %}<p>Нажмите на изображение, чтобы поставить метку, или опишите место ниже.</p>
+      {% if image %}<p data-pin-help hidden>Нажмите на изображение, чтобы поставить метку, или опишите место ниже.</p>
         <input type="hidden" name="x"><input type="hidden" name="y">{% endif %}
       <label>Место в файле <input name="location" maxlength="160" placeholder="Например, график температуры"></label>
       <label>Замечание <textarea name="message" maxlength="1200" required></textarea></label>
@@ -37,4 +37,4 @@
     </article>{% endfor %}
   </section>{% endif %}
 </main>
-<script defer src="/static/material-notes.js"></script>
+<script defer src="/static/material-notes.js?v=2"></script>

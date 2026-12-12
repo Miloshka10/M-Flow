@@ -9,12 +9,14 @@ import material_notes
 import project_criteria
 from submission_attachments import attachment_metadata
 from interface import APPEARANCE_VERSION, appearance_assets, icon, theme_button
-from deadlines import format_timestamp
+from navigation import page_links, paginate_projects, stage_editor_url, center_url
+from deadlines import format_timestamp, deadline_info, deadline_text
 from project_stages import get_stages, stages_from_rows, stage_summary, stage_needs_revision, render_stages, STAGE_DESCRIPTIONS
 from work_history import event_context, recent_history, EVENTS
 
 NAMES = ('Тема', 'Работа 1', 'Работа 2', 'Работа 3', 'Документы')
-SCRIPT_VERSION = '20261205-studio'
+SCRIPT_VERSION = '20261210-projects'
+SIDEBAR_PROJECTS = 6
 
 
 def stage_status(stage):
@@ -36,11 +38,14 @@ def status_name(status):
 
 
 def document(title, body):
-    upload_script = '<script defer src="/static/stage-upload.js?v=1"></script>' if ' data-stage-draft=' in body else ''
+    upload_script = '<link rel="stylesheet" href="/static/stage-upload.css?v=2"><script defer src="/static/stage-upload.js?v=3"></script>' if ' data-stage-draft=' in body else ''
     return (f'<!doctype html><html lang="ru" data-theme="dark"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{escape(title)} — M-Flow</title>{appearance_assets()}'
             f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}-desk2">'
+            '<link rel="stylesheet" href="/static/project-list.css?v=1">'
+            '<link rel="stylesheet" href="/static/flow.css?v=4">'
+            '<script defer src="/static/flow.js?v=1"></script>'
             '<script defer src="/static/form-guard.js?v=20261209-drafts"></script>'
             f'{upload_script}'
             f'<script type="module" src="/static/linear-ui.js?v={SCRIPT_VERSION}"></script></head>'
@@ -49,13 +54,16 @@ def document(title, body):
 
 def sidebar(user, projects, pid=None, stages=None, selected=0, tab='result'):
     links = ''.join(f'<a class="lx-nav-row" href="/next/project/{p["id"]}" '
-                    f'data-active="{str(p["id"] == pid).lower()}">{icon("folder")}<span>{escape(p["name"])}</span></a>' for p in projects)
+                    f'data-active="{str(p["id"] == pid).lower()}" title="{escape(p["name"], quote=True)}">{icon("folder")}<span>{escape(p["name"])}</span></a>'
+                    for p in projects[:SIDEBAR_PROJECTS])
     steps = ''
     if stages:
+        stage_icons = {'done': 'check', 'locked': 'lock', 'review': 'clock',
+                       'progress': 'edit', 'returned': 'return'}
         steps = '<div class="lx-nav-group"><span class="lx-nav-label">Этапы проекта</span>' + ''.join(
             f'<a class="lx-nav-row" href="?stage={i+1}&amp;tab={tab}" data-stage-link="{i}" aria-label="Этап {i+1}: {s["name"]}" '
             f'aria-current="{"step" if i == selected else "false"}" {"aria-disabled=true tabindex=-1" if s["status"] == "locked" else ""}>'
-            f'{icon("check" if s["status"] == "done" else "stages")}<span>{s["name"]}</span><small>{i+1}</small></a>'
+            f'{icon(stage_icons[s["status"]])}<span>{s["name"]}</span><small>{i+1}</small></a>'
             for i, s in enumerate(stages)) + '</div>'
     home = '/teacher' if user['role'] == 'teacher' else '/'
     content = (f'<div class="lx-sidebar-top"><a class="lx-workspace-switch" href="/next"><span class="lx-workspace-mark">M</span>M-Flow</a></div>'
@@ -63,7 +71,7 @@ def sidebar(user, projects, pid=None, stages=None, selected=0, tab='result'):
                f'<a class="lx-nav-row" href="/next">{icon("folder")}<span>Проекты</span></a>'
                f'<a class="lx-nav-row" href="{"/teacher/review" if user["role"] == "teacher" else "/teams"}">{icon("review" if user["role"] == "teacher" else "team")}<span>{"Все проверки" if user["role"] == "teacher" else "Команды"}</span></a>'
                f'<a class="lx-nav-row" href="/groups">{icon("groups")}<span>Учебные группы</span></a></nav>{steps}'
-               f'<div class="lx-nav-group"><span class="lx-nav-label">Мои проекты</span>{links or "<p class=lw-muted>Проектов пока нет</p>"}</div></div>'
+               f'<div class="lx-nav-group"><span class="lx-nav-label">Быстрый доступ</span>{links or "<p class=lw-muted>Проектов пока нет</p>"}</div></div>'
                f'<div class="lx-sidebar-bottom"><a class="lx-nav-row" href="{home}">{icon("home")} {"Кабинет" if user["role"] == "teacher" else "Главная"}</a>'
                f'<a class="lx-sidebar-account" href="/profile"><span class="lx-avatar">{escape(user["username"][:2].upper())}</span><span>{escape(user["username"])}</span></a>'
                '</div>')
@@ -89,17 +97,25 @@ def orbit(stages, selected, pid):
             f'<nav class="po-stages" aria-label="Этапы структуры">{steps}</nav></figure>')
 
 
+def task_due(task):
+    info = deadline_info(task['deadline'], task['status'])
+    if not info['active']:
+        return ''
+    return f'<small class="studio-due {info["css"]}">{escape(deadline_text(info))}</small>'
+
+
 def student_stage_tools(pid, number, tasks, files, student_id):
     stage_tasks = [task for task in tasks if task['stage_number'] == number]
     mine = [task for task in stage_tasks if task['assignee_id'] == student_id and task['status'] != 'done']
+    mine.sort(key=lambda t: (t['deadline'] or '9999-12-31', t['id']))
     task_links = ''.join(
-        f'<li><a href="/project/{pid}?view_stage={number}#task-{task["id"]}">{icon("tasks")}{escape(task["title"])}</a></li>'
+        f'<li><a href="/project/{pid}?view_stage={number}#task-{task["id"]}">{icon("tasks")}<span>{escape(task["title"])}{task_due(task)}</span></a></li>'
         for task in mine[:4])
     file_links = ''.join(
         f'<li><a href="/project/{pid}/attachments/{file["id"]}/preview">{icon("folder")}{escape(file["filename"])}</a></li>'
         for file in files)
     return (f'<section class="studio-tool"><h2>Мои задачи <small>{len(mine)}</small></h2>'
-            + (f'<ul>{task_links}</ul>' if mine else '<p>На этом этапе задач нет.</p>')
+            + (f'<ul>{task_links}</ul>' if mine else '<p>Нет открытых задач на вас.</p>')
             + f'<a class="studio-tool-link" href="/project/{pid}?view_stage={number}&amp;stage={number}#task-board">Задачи этапа {icon("arrow")}</a></section>'
             + '<section class="studio-tool"><h2>Материалы последней сдачи</h2>'
             + (f'<ul>{file_links}</ul>' if files else '<p>Вложений пока нет.</p>')
@@ -133,6 +149,10 @@ def project_page(user, projects, project, stages, tasks, history, members, token
         status = model[i]['status']
         if status == 'locked':
             content = f'<p>Этап откроется после принятия этапа {i}.</p>'
+        elif not student and status == 'review' and not error:
+            review = center_url(work=f'stage-{pid}-{number}', detail=True)
+            content = (f'<p class="stage-text">{escape(stage["result"])}</p>'
+                       f'<a class="lw-button" href="{review}">Проверить этап {icon("arrow")}</a>')
         elif user['role'] == 'teacher' and status in ('progress', 'returned'):
             content = '<p>Ученики ещё не сдали этап.</p>'
             if stage['teacher_comment']:
@@ -141,7 +161,7 @@ def project_page(user, projects, project, stages, tasks, history, members, token
             attachments = files.get(number, ()) if status in ('review', 'done') else ()
             content = render_stages(stages, user, token, submitted if i == selected else None,
                                     has_teacher, pid, only_number=number, compact=True, inline_editor=True,
-                                    return_to=f'/next/project/{pid}?stage={number}', criteria_by_stage=criteria,
+                                    return_to=stage_editor_url(pid, number), criteria_by_stage=criteria,
                                     criterion_files=attachments, upload_names=upload_names if i == selected else ())
             if attachments and not student:
                 links = ''.join(f'<li><a href="/project/{pid}/attachments/{file["id"]}/preview">{escape(file["filename"])}</a></li>' for file in attachments)
@@ -154,14 +174,17 @@ def project_page(user, projects, project, stages, tasks, history, members, token
             content = f'<p class="studio-blocked">Для отправки нужен учитель.{connect}</p>' + content
         warning = f'<div role="alert">{escape(error)}{unsaved}</div>' if error and i == selected else ''
         prefix = f'<div class="studio-paper-meta"><span>Этап {number} из 5</span><span>{status_name(status)}</span></div>' if student else ''
-        panels.append(f'<article class="lw-result ln-stage-editor" data-stage-panel="{i}" {"hidden" if i != selected else ""}>{prefix}<h2>{escape(stage["title"])}</h2><p>{STAGE_DESCRIPTIONS[number]}</p>{warning}{content}</article>')
+        instructions = (f'<details class="studio-guide"><summary>Что нужно сделать</summary>'
+                        f'<p>{STAGE_DESCRIPTIONS[number]}</p></details>'
+                        if student and status == 'returned' else f'<p>{STAGE_DESCRIPTIONS[number]}</p>')
+        panels.append(f'<article class="lw-result ln-stage-editor" data-stage-panel="{i}" {"hidden" if i != selected else ""}>{prefix}<h2>{escape(stage["title"])}</h2>{instructions}{warning}{content}</article>')
         updated = f'<div><dt>Обновлено</dt><dd>{format_timestamp(stage["updated_at"])}</dd></div>' if stage['updated_at'] else ''
         if student:
             tools = student_stage_tools(pid, number, tasks, files.get(number, ()) if status != 'locked' else (), user['id'])
             properties.append(f'<div data-stage-info="{i}" {"hidden" if i != selected else ""}>{tools}</div>')
             continue
         properties.append(f'<div data-stage-info="{i}" {"hidden" if i != selected else ""}><h2 class="ln-inspector-title">Сведения</h2><dl class="lw-properties"><div><dt>Статус</dt><dd>{status_name(status)}</dd></div><div><dt>Этап</dt><dd>{number} / 5 · {NAMES[i]}</dd></div>{updated}</dl></div>')
-    task_rows = ''.join(f'<a class="ln-task" data-entry-stage="{t['stage_number'] or 0}" href="/project/{pid}?view_stage={t["stage_number"] or selected+1}#task-{t["id"]}">{icon("check" if t["status"] == "done" else "tasks")}<span>{escape(t["title"])}<small>{escape(t["assignee_name"] or "Не назначен")}</small></span><small>{escape({"done":"Готово","progress":"В работе","todo":"К выполнению"}.get(t["status"],t["status"]))}</small></a>' for t in tasks)
+    task_rows = ''.join(f'<a class="ln-task" data-entry-stage="{t['stage_number'] or 0}" href="/project/{pid}?view_stage={t["stage_number"] or selected+1}#task-{t["id"]}">{icon("check" if t["status"] == "done" else "tasks")}<span>{escape(t["title"])}<small>{escape(t["assignee_name"] or "Не назначен")}</small>{task_due(t)}</span><small>{escape({"done":"Готово","progress":"В работе","todo":"К выполнению"}.get(t["status"],t["status"]))}</small></a>' for t in tasks)
     events = ''.join(f'<article class="ln-event" data-entry-stage="{row['number'] if row['kind'] == 'stage' else 0}"><span>{icon("history")}</span><div><strong>{escape(EVENTS.get(row["event"], "Обновление"))}</strong>'
                      f'<p>{event_context(row)} · {escape(row["actor_name"] or row["author_name"] or "Участник проекта")} · {format_timestamp(row["recorded_at"])}</p>'
                      f'{"<p>"+escape(row["comment"])+"</p>" if row["comment"] else ""}</div></article>' for row in history)
@@ -170,7 +193,7 @@ def project_page(user, projects, project, stages, tasks, history, members, token
                      '</select></label>') if student else ''
     people = ''.join(f'<p>{escape(m["username"])}<small>{"Учитель" if m["role"] == "teacher" else "Ученик"}</small></p>' for m in members)
     accepted = sum(s['state'] == 'done' for s in stages)
-    desk_heading = (f'<header class="studio-heading"><div><p>{icon("folder")} Рабочее место</p>'
+    desk_heading = (f'<header class="studio-heading"><canvas class="flow-art" aria-hidden="true" data-accepted="{accepted}"></canvas><div><p>{icon("folder")} Рабочее место</p>'
                     f'<h1>{escape(name)}</h1></div><div class="studio-progress"><span>Принято этапов <b>{accepted} / 5</b></span>'
                     + ''.join(f'<i class="{"complete" if step["state"] == "done" else ""}"></i>' for step in stages)
                     + '</div></header>') if student else ''
@@ -193,37 +216,51 @@ def register_linear_views(app, *, login_required, current_user, get_db, projects
     @login_required
     def linear_home():
         user = current_user()
+        query = request.args.get('q', '').strip()[:100]
+        folded = query.casefold()
         rows_by_project = defaultdict(list)
         with closing(get_db()) as conn:
             projects = projects_for_user(connection=conn)
-            if projects:
-                for row in conn.execute("""SELECT s.project_id, s.number, s.state, s.reviewed_by
+            matching = [p for p in projects if folded in p['name'].casefold() or folded == f'mfl-{p["id"]:03}']
+            visible, page, pages = paginate_projects(matching, request.args.get('page', '1'))
+            if visible:
+                project_ids = tuple(p['id'] for p in visible)
+                placeholders = ','.join('?' for _ in project_ids)
+                for row in conn.execute(f"""SELECT s.project_id, s.number, s.state, s.reviewed_by
                     FROM project_stages s JOIN projects p ON p.id=s.project_id
-                    WHERE p.owner_id=? OR EXISTS (
+                    WHERE p.id IN ({placeholders}) AND (p.owner_id=? OR EXISTS (
                         SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=?
-                    )""", (user['id'], user['id'])):
+                    ))""", (*project_ids, user['id'], user['id'])):
                     rows_by_project[row['project_id']].append(row)
         cards = []
         teacher = user['role'] == 'teacher'
-        review_link = '<a class="lw-button" href="/teacher/review">Все проверки</a>' if user['role'] == 'teacher' else ''
-        for p in projects:
+        for p in visible:
             stages = stages_from_rows(rows_by_project[p['id']])
             accepted, current = stage_summary(stages)
             label = status_name(stage_status(current)) if current else 'Все этапы приняты'
-            cards.append(f'<a class="ln-project-row" href="/next/project/{p["id"]}" data-project-name="{escape(p["name"].lower(), quote=True)}">{icon("folder")}<span>{escape(p["name"])}<small>MFL-{p["id"]:03} · {label}</small></span><span class="ln-progress">{accepted} / 5</span>{icon("arrow")}</a>')
-        if cards:
-            contents = ('<div class="ln-project-tools"><label>Найти проект<input type="search" data-project-search placeholder="Название проекта…"></label>'
-                        f'{review_link}</div><div class="ln-project-list">{"".join(cards)}</div>'
-                        '<p class="lw-muted" data-search-empty hidden role="status">Ничего не найдено.</p>')
+            cards.append(f'<a class="ln-project-row" href="/next/project/{p["id"]}">{icon("folder")}<span>{escape(p["name"])}<small>MFL-{p["id"]:03} · {label}</small></span><span class="ln-progress">{accepted} / 5</span>{icon("arrow")}</a>')
+        if projects:
+            reset = '<a class="lw-button" href="/next">Сбросить</a>' if query else ''
+            rows = f'<div class="ln-project-list">{"".join(cards)}</div>' if cards else '<p class="project-list-empty">Проекты не найдены.</p>'
+            links = page_links('/next', page, page < pages, {'q': query} if query else None, page_total=pages)
+            count = f'Найдено {len(matching)} из {len(projects)}' if query else f'Всего {len(projects)}'
+            contents = f'''<form class="project-list-tools" method="get" action="/next" aria-label="Поиск проектов">
+                <label>Поиск проектов<input name="q" type="search" maxlength="100"
+                    placeholder="Название или код MFL" value="{escape(query, quote=True)}"></label>
+                <div class="project-list-actions"><button type="submit">{icon('search')} Найти</button>{reset}</div>
+                </form><p class="project-list-count">{count}</p>{rows}{links}'''
         elif teacher:
             contents = '<p class="lw-muted">Проекты появятся после назначения руководителем.</p>'
         else:
             contents = ('<p class="lw-muted">У вас пока нет проектов.</p>'
                         '<a class="lw-button lw-button-primary" href="/#project-create">Создать проект</a> '
                         '<a class="lw-button" href="/teams#team-invitations">Приглашения</a>')
+        heading = 'Проекты учеников' if teacher else 'Мои проекты'
+        action = ('<a class="lw-button" href="/teacher/review">Все проверки</a>' if teacher else
+                  '<a class="lw-button lw-button-primary" href="/#project-create">Новый проект</a>' if projects else '')
         return document('Проекты', f'''<div class="lx-app-shell">{sidebar(user, projects)}
             <main class="lx-app-main" id="linear-main"><header class="lx-app-topbar">Обзор проектов{theme_button()}</header>
-            <section class="ln-projects"><h1>{"Проекты учеников" if teacher else "Мои проекты"}</h1>{contents}</section>
+            <section class="ln-projects"><div class="ln-project-heading"><h1>{heading}</h1>{action}</div>{contents}</section>
             </main></div>''')
 
     @app.get('/next/project/<int:project_id>')
@@ -248,7 +285,8 @@ def register_linear_views(app, *, login_required, current_user, get_db, projects
                     notes = material_notes.open_stage_notes(conn, project_id, current['number'], submission_id)
             history = recent_history(conn, project_id)
             members = members_for_project(project_id, connection=conn)
-            projects = projects_for_user(connection=conn)
+            recent = projects_for_user(connection=conn, limit=SIDEBAR_PROJECTS)
+            projects = [project, *(p for p in recent if p['id'] != project_id)][:SIDEBAR_PROJECTS]
             tasks = tasks_for_project(project_id, connection=conn)
         try:
             selected = int(request.args.get('stage', current['number'] if current else 5))-1
