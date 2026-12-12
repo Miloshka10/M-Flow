@@ -213,7 +213,7 @@ def render_page(html, title=None):
     guard_script = '<script src="/static/form-guard.js?v=20261209-drafts" defer></script>' if ' data-guard-draft ' in html else ''
     if ' data-stage-draft=' in html:
         guard_script += '<link rel="stylesheet" href="/static/stage-upload.css?v=2"><script src="/static/stage-upload.js?v=3" defer></script>'
-    shell_scripts = ('<script src="/static/navigation.js?v=20261210-sections" defer></script>'
+    shell_scripts = ('<script src="/static/navigation.js?v=20261212-finish" defer></script>'
                      '<script src="/static/interface.js?v=20261115-panel" defer></script>'
                      + guard_script
                      + '<script src="/static/design-suite.js?v=20261210-projects" defer></script>') if authenticated else guard_script
@@ -238,7 +238,7 @@ def render_page(html, title=None):
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
         '<link rel="stylesheet" href="/static/interface.css?v=20261210-rubric">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">'
-           '<link rel="stylesheet" href="/static/flow.css?v=4">' if authenticated else '')
+           '<link rel="stylesheet" href="/static/flow.css?v=5">' if authenticated else '')
         + ('<script defer src="/static/flow.js?v=1"></script>' if 'class="flow-art"' in html else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -3302,12 +3302,13 @@ def project_passport_page(project_id, passport_id=None):
 @login_required
 def project_finish(project_id):
     user = get_current_user()
-    name = get_project_name(project_id)
-    if name is None:
-        return render_error_page("Нет доступа", "Вы не участвуете в этом проекте.", 403)
     with closing(get_db()) as conn:
-        body = render_finish(conn, project_id, user, get_stages(conn, project_id), defense_for(conn, project_id))
-    return render_collaboration_page(user, name, body, project_id)
+        project = get_project_details(project_id, connection=conn)
+        if project is None:
+            return render_error_page("Нет доступа", "Вы не участвуете в этом проекте.", 403)
+        body = render_finish(conn, project_id, user, get_stages(conn, project_id), defense_for(conn, project_id),
+                             owner=project['owner_id'] == user['id'])
+    return render_collaboration_page(user, project['name'], body, project_id)
 
 
 @app.route('/project/<int:project_id>/preparation', methods=['GET', 'POST'])

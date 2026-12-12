@@ -27,9 +27,8 @@ document.addEventListener('DOMContentLoaded', () => {
   window.matchMedia('(max-width: 800px)').addEventListener('change', () => {
     panels.forEach(panel => close(panel, panel.open && panel.contains(document.activeElement)));
   });
-  const finish = document.querySelector('.ui-finish-navigation');
-  if (finish && finish.previousElementSibling?.matches('.project-navigation')) {
-    const nav = finish.previousElementSibling;
+  const nav = document.querySelector('[data-project-tab="finish"][aria-current]')?.closest('.project-navigation');
+  if (nav) {
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'project-sections-toggle secondary';

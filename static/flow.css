@@ -640,21 +640,77 @@ html body.mf-v2 .analysis-consent input[type=checkbox] {width:18px;height:18px;m
 .analysis-wait {display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:14px 0;}
 .analysis-wait a {text-decoration:underline;text-underline-offset:3px;}
 
-html body.mf-v2 .finish-summary { display:grid; gap:20px; margin-block:24px; }
-.finish-summary header,.practice-bar,.practice-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
-html body.mf-v2 .finish-summary :is(h2,h3,p) {margin:0; overflow-wrap:anywhere; }
-html body.mf-v2 .finish-summary h2 { font-size:clamp(22px,3vw,30px); letter-spacing:-.035em; }
-html body.mf-v2 .finish-summary h3 { font-size:17px; }
-html body.mf-v2 .finish-summary p,.practice-bar span { color:var(--mf-muted); font-size:15px; margin-top:5px; }
-.finish-facts {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:12px;}
-html body.mf-v2 :is(.finish-facts > a,.finish-passport) {
-  display:flex; align-items:flex-start; gap:14px; padding:20px; background:var(--mf-card);
-  color:inherit; border:1px solid var(--mf-line); border-radius:16px; text-decoration:none; min-width:0;
+/* The summary is the section index. Keep the primary action above both lists. */
+html body.mf-v2 .finish-summary {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);
+  gap:28px clamp(28px,5vw,76px); margin-block:24px;
 }
-html body.mf-v2 :is(.finish-facts > a,.finish-passport):hover {border-color:var(--flow-accent);}
-.finish-summary a > svg:first-child { width:21px; height:21px; color:var(--flow-accent);flex:none; }
-html body.mf-v2 a.finish-passport {align-items:center;}
-.finish-passport div {flex:1;}
+.practice-bar,.practice-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+html body.mf-v2 .finish-summary :is(h2,h3,p) {margin:0; overflow-wrap:anywhere;}
+html body.mf-v2 .finish-summary header {
+  display:flex; align-items:center; justify-content:space-between; gap:18px; grid-column:1/-1;
+  background:var(--flow-wash); color:var(--flow-ink); padding:clamp(18px,2.4vw,32px); border-radius:16px;
+}
+html body.mf-v2 .finish-summary h2 { font-size:clamp(21px,2.4vw,30px); letter-spacing:-.035em; line-height:1.2; }
+html body.mf-v2 .finish-summary header .btn {
+  flex:none; background:var(--flow-ink); color:var(--mf-card); min-height:44px; max-width:100%;
+  border:none; display:inline-flex; align-items:center; justify-content:center; gap:12px; white-space:normal;
+}
+html body.mf-v2 .finish-summary header .btn svg {color:inherit;}
+html body.mf-v2 .finish-summary header .btn:hover {background:var(--flow-accent);}
+html body.mf-v2 .finish-summary header > div {min-width:0;}
+html body.mf-v2 .finish-summary header[data-finish-step="assessment"] p {font-weight:550;}
+html body.mf-v2 .finish-summary h3 {
+  display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:6px;
+  padding-bottom:14px; font-size:18px; line-height:1.3; border-bottom:1px solid var(--mf-line);
+}
+html body.mf-v2 .finish-summary p,.practice-bar span { color:var(--mf-muted); font-size:15px; margin-top:4px; line-height:1.4; }
+html body.mf-v2 .finish-summary header p { color:var(--flow-muted); max-width:60ch; margin-top:8px; }
+html body.mf-v2 .finish-summary .finish-note {white-space:pre-line; max-height:8.4em; overflow:auto;}
+html body.mf-v2 .finish-summary :is(h3 span,li span:last-child) {font-size:14px; color:var(--mf-muted); font-weight:450; letter-spacing:0;}
+html body.mf-v2 .finish-path ol {margin:6px 0 0; padding:0; list-style:none;}
+html body.mf-v2 .finish-path li {position:relative; margin:0; padding:0;}
+.finish-path li:not(:last-child)::after {
+  content:""; position:absolute; width:1px; background:var(--mf-line); left:21px;
+  height:calc(100% - 34px); top:calc(50% + 17px); pointer-events:none;
+}
+html body.mf-v2 :is(.finish-path li > *, .finish-facts a:not(.finish-version)) {
+  display:flex; gap:12px; min-height:68px; align-items:center; color:inherit; text-decoration:none;
+  padding:12px 6px; border-radius:9px; font-size:15px; line-height:1.35; overflow-wrap:anywhere;
+}
+html body.mf-v2 .finish-path li > * {min-height:62px;}
+html body.mf-v2 .finish-path .finish-mark {
+  width:30px; height:30px; flex:none; display:grid; place-items:center;
+  color:var(--flow-accent); background:var(--flow-wash); font-weight:650; border-radius:50%;
+}
+html body.mf-v2 .finish-path [aria-current] .finish-mark {background:var(--flow-accent); color:var(--mf-card);}
+html body.mf-v2 .finish-path .is-locked :is(.finish-mark,strong) {color:var(--mf-muted); background:none; font-weight:450;}
+html body.mf-v2 .finish-summary svg {color:var(--flow-accent); width:18px; height:18px; flex:none;}
+html body.mf-v2 .finish-mark svg {color:inherit; width:16px; height:16px;}
+.finish-path .is-locked span:last-child {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);}
+.finish-path li span:last-child {margin-left:auto; text-align:right;}
+.finish-facts .finish-passport {display:flex; align-items:center; flex-wrap:wrap; gap:0 6px;}
+.finish-passport a:first-child, .finish-facts a div {flex:1; min-width:0;}
+.finish-passport a:first-child {flex-basis:226px;}
+html body.mf-v2 .finish-facts .finish-version {
+  display:inline-flex; align-items:center; min-height:44px; font-size:14px; color:var(--flow-accent); text-underline-offset:4px; padding:0 6px;
+}
+html body.mf-v2 .finish-facts > * {border-bottom:1px solid var(--mf-line);}
+html body.mf-v2 .finish-facts a:not(.finish-version) {min-height:78px; border-radius:0;}
+html body.mf-v2 .finish-summary :is(.finish-path,.finish-facts) a:is(:hover,:focus-visible) {background:color-mix(in srgb,var(--flow-wash) 58%,transparent);}
+@media(max-width:1000px){
+  html body.mf-v2 .finish-summary {grid-template-columns:minmax(0,1fr); gap:22px; margin-block:16px;}
+  html body.mf-v2 .finish-summary header {flex-wrap:wrap;}
+  html body.mf-v2 .finish-path li > * {min-height:50px; padding-block:8px;}
+  html body.mf-v2 .finish-facts a:not(.finish-version) {min-height:66px;}
+}
+@media(max-width:650px){
+  html body.mf-v2 .finish-summary header .btn {width:100%;}
+  html body.mf-v2 .finish-summary header {gap:14px;}
+  html body.mf-v2 .finish-path li > * {gap:8px;}
+  html body.mf-v2 .finish-path li span:last-child {font-size:13px;}
+  html body.mf-v2 .finish-passport a.finish-version {margin-left:30px;}
+}
 .practice-bar {margin-block:14px;}
 html body.mf-v2 #practice {box-sizing:border-box; width:min(660px,94vw); max-height:94svh; margin:auto;
   padding:clamp(16px,4vw,36px); border:1px solid var(--mf-line); border-radius:20px; background:var(--mf-card); color:var(--mf-text);}

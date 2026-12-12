@@ -5,9 +5,11 @@ from material_links import safe_web_url
 from database import execute_schema, begin_project_write
 from deadlines import format_timestamp
 from interface import icon
-from project_stages import stage_label, stage_summary
+from project_stages import stage_label, stage_summary, stage_needs_revision
 from grading import MAX_SCORE, load_scores, summarize
-from navigation import center_url, stage_editor_url
+from navigation import project_step_url
+from project_rules import has_project_teacher
+from project_workspace import next_step
 from teacher_supervision import participant
 from teamwork import hidden_token
 from video_defense import DEFENSE_STATES
@@ -82,8 +84,47 @@ def material_url(value):
     return value if safe_web_url(value) else ''
 
 
-def render_finish(conn, project_id, user, stages, defense):
-    """The three decisions are independent. Never read a teammate's private grade."""
+def plan_progress(plan):
+    return sum(bool(plan[name].strip()) for name, *_ in POINTS)
+
+
+def finish_action(project_id, step, current, completed):
+    """Reuse the project workflow, adapting overview-only anchors for this page."""
+    base = f'/project/{project_id}'
+    if completed:
+        return 'Проект завершён', base + '/assessment', 'Посмотреть свои оценки'
+    if step['key'] == 'await-review':
+        n = current['number']
+        return f'Этап {n} на проверке', f'{base}/stages#stage-{n}-result', 'Посмотреть сдачу'
+    if step['key'] == 'await-result':
+        return step['title'], f'{base}/stages#stage-{current["number"]}-tasks', 'Открыть задачи'
+    if step['key'] == 'teacher-missing' and step['target'] == '/supervision':
+        return step['title'], project_step_url(project_id, step), 'Подключить учителя'
+    if step['key'] == 'assessment':
+        return 'Оценка ещё не опубликована', base + '/assessment', 'Открыть оценивание'
+    return step['title'], project_step_url(project_id, step), step['action']
+
+
+def finish_stages(project_id, stages, current):
+    rows = []
+    number = current['number'] if current else None
+    for stage, name in zip(stages, ('Тема', 'Работа 1', 'Работа 2', 'Работа 3', 'Документация')):
+        n = stage['number']
+        done = stage['state'] == 'done'
+        locked = number is not None and n > number
+        label = 'Принят' if done else stage_label(stage, number)
+        mark = icon('check') if done else icon('lock') if locked else str(n)
+        content = f'<span class="finish-mark">{mark}</span><strong>{name}</strong><span>{label}</span>'
+        if locked:
+            rows.append(f'<li class="is-locked"><div>{content}</div></li>')
+        else:
+            active = ' aria-current="step"' if n == number else ''
+            rows.append(f'<li><a href="/project/{project_id}/stages#stage-{n}-result"{active}>{content}</a></li>')
+    return ''.join(rows)
+
+
+def render_finish(conn, project_id, user, stages, defense, *, owner):
+    """Keep accepted stages, the video and the viewer's own published scores independent."""
     base = f'/project/{project_id}'
     student = user['role'] == 'student'
     done, current = stage_summary(stages)
@@ -98,35 +139,41 @@ def render_finish(conn, project_id, user, stages, defense):
         grade_text = ''.join(published) or '<p>Оценка ещё не опубликована</p>'
     else:
         grade_text = '<p>Личные оценки участников</p>'
+    step = next_step(stages, user['role'], owner, not student or has_project_teacher(conn, project_id),
+                     defense, bool(published))
+    completed = done == 5 and defense['state'] == 'accepted' and bool(published)
+    title, target, action = finish_action(project_id, step, current, completed)
+    button = (f'<a class="btn" href="{escape(target, quote=True)}">{action} {icon("arrow")}</a>'
+              if target else f'<p>{escape(step["text"])}</p>')
     saved = conn.execute('SELECT id,version FROM project_passports WHERE project_id=? ORDER BY version DESC LIMIT 1',
                          (project_id,)).fetchone()
-    passport = f'{base}/passport' + (f'/{saved["id"]}' if saved else '')
-    version = f'Версия {saved["version"]}' if saved else 'Текущие материалы проекта'
-    state = defense['state']
-    if student and current:
-        primary = (stage_editor_url(project_id, current['number']), f'Открыть этап {current["number"]}')
-    elif student and state == 'returned':
-        primary = (base + '/defense', 'Исправить видеозащиту')
-    elif student and state == 'draft':
-        primary = (base + '/preparation', 'Подготовить выступление')
-    elif state == 'submitted':
-        primary = ((base + '/defense', 'Открыть запись') if student else
-                   (center_url(work=f'defense-{project_id}', detail=True), 'Проверить видеозащиту'))
-    elif not student and current and current['state'] == 'review':
-        primary = (center_url(work=f'stage-{project_id}-{current["number"]}', detail=True), 'Проверить этап')
-    elif state == 'accepted' and (not student or published):
-        primary = (base + '/assessment', 'Посмотреть свои оценки' if student else 'Перейти к оцениванию')
-    else:
-        primary = (passport, 'Открыть паспорт')
-    title = ('Проект завершён' if done == 5 and state == 'accepted' and published else 'Защита и результат')
+    version = (f'<a class="finish-version" href="{base}/passport/{saved["id"]}">Версия {saved["version"]}</a>'
+               if saved else '')
+    filled = plan_progress(plan_for(conn, project_id))
+    video = ('Записи пока нет' if defense['state'] == 'draft' and not defense['revision']
+             else DEFENSE_STATES[defense['state']])
+    comment = (current['teacher_comment'] if current and stage_needs_revision(current) else
+               defense['teacher_comment'] if not current and defense['state'] == 'returned' else '')
+    feedback = f'<p class="finish-note">{escape(comment)}</p>' if comment else ''
+    if completed:
+        feedback = ''.join(published)
+        grade_text = '<p>Баллы по критериям</p>'
     return f'''<section class="finish-summary" aria-labelledby="outcome-title">
-        <header><h2 id="outcome-title">{title}</h2><a class="btn" href="{escape(primary[0], quote=True)}">{primary[1]} {icon('arrow')}</a></header>
-        <div class="finish-facts">
-          <a href="{base}/stages">{icon('stages')}<div><h3>Этапы</h3><p>Принято {done} из 5</p></div></a>
-          <a href="{base}/defense">{icon('video')}<div><h3>Видеозащита</h3><p>{DEFENSE_STATES[state] if defense['revision'] else "Записи пока нет"}</p></div></a>
-          <a href="{base}/assessment">{icon('assessment')}<div><h3>{"Моя оценка" if student else "Оценивание"}</h3>{grade_text}</div></a>
-        </div>
-        <a class="finish-passport" href="{passport}">{icon('document')}<div><h3>Паспорт проекта</h3><p>{version}</p></div>{icon('arrow')}</a>
+        <header data-finish-step="{step['key']}">
+          <div><h2 id="outcome-title">{escape(title)}</h2>{feedback}</div>{button}
+        </header>
+        <section class="finish-path"><h3>Этапы <span>Принято {done} из 5</span></h3>
+          <ol>{finish_stages(project_id, stages, current)}</ol>
+        </section>
+        <section class="finish-facts"><h3>Защита и результат</h3>
+          <div class="finish-passport">
+            <a href="{base}/passport">{icon('document')}<div><strong>Паспорт проекта</strong><p>Текущие материалы</p></div>{icon('arrow')}</a>
+            {version}
+          </div>
+          <a href="{base}/preparation">{icon('tasks')}<div><strong>План выступления</strong><p>Тезисы · {filled} из {len(POINTS)}</p></div>{icon('arrow')}</a>
+          <a href="{base}/defense">{icon('video')}<div><strong>Видеозащита</strong><p>{video}</p></div>{icon('arrow')}</a>
+          <a href="{base}/assessment">{icon('assessment')}<div><strong>{"Моя оценка" if student else "Оценивание"}</strong>{grade_text}</div>{icon('arrow')}</a>
+        </section>
     </section>'''
 
 
@@ -135,7 +182,7 @@ def render_preparation(project_id, user, plan, stages, defense, token, form=None
     student = user['role'] == 'student'
     values = form if form is not None else plan
     stale = form is not None and form.get('revision') != str(plan['revision'])
-    filled = sum(bool(plan[name].strip()) for name, *_ in POINTS)
+    filled = plan_progress(plan)
     metadata = (f'Сохранено: {format_timestamp(plan["updated_at"])} · {escape(plan["author_name"] or "участник проекта")}'
                 if plan['revision'] else 'План пока не сохранён')
     fields = ''

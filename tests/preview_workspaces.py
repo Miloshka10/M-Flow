@@ -1,4 +1,5 @@
 """Loopback visual review on disposable synthetic data only."""
+from contextlib import closing
 from pathlib import Path
 import secrets
 import sys
@@ -29,7 +30,7 @@ def main():
             session['csrf_token']=secrets.token_urlsafe(32)
             return redirect(screens[screen])
         fixture.add_candidate(discoverable=1)
-        with module.get_db() as conn:
+        with closing(module.get_db()) as conn:
             conn.execute("INSERT INTO users(id,username,password,role) VALUES(5,'new-teacher',?,'teacher')",(fixture.password,))
             conn.commit()
         conn = module.get_db()
@@ -55,7 +56,7 @@ def main():
         stage(8,1,revision=1,action='return',teacher_comment='Добавьте измеримые критерии и сравнение двух подходов.')
         stage(8,3,revision=2,result='Добавили критерии: стоимость, прочность, время изготовления. Сравнили два способа переработки и выбрали вариант для мастерской.')
         from datetime import timedelta
-        with module.get_db() as conn:
+        with closing(module.get_db()) as conn:
             conn.execute("UPDATE task_updates SET body='Провели первые измерения и подготовили схему эксперимента.'")
             for pid in (2,4,5,7,8):
                 for i,(title,status) in enumerate((('Сформулировать цель и проверить гипотезу','done'),('Сравнить два варианта решения','progress'),('Подготовить материалы для обсуждения','todo'))):

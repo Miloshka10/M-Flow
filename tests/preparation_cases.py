@@ -19,6 +19,37 @@ class DefensePreparationCases:
                     for table in ('project_stages', 'project_defenses', 'work_history', 'work_history_sources',
                                   'project_assessments', 'tasks', 'task_updates', 'project_members')}
 
+    def test_finish_uses_the_same_submission_and_review_as_the_project(self):
+        self.stage_post(3)
+        self.sign_in(3)
+        submitted = self.client.get('/project/1/finish').text
+        self.assertIn('href="/project/1/stages#stage-1-result">Посмотреть сдачу', submitted)
+        self.assertNotIn('ui-finish-navigation', submitted)
+        self.assertNotIn('/next/project/1?stage=1', submitted)
+        self.sign_in(1)
+        review = self.client.get('/project/1/finish').text
+        self.assertIn('href="/teacher/review?work=stage-1-1#review-detail">Проверить этап', review)
+        self.stage_post(1, revision=1, action='return', teacher_comment='Поправь <ось> графика')
+        self.sign_in(3)
+        returned = self.client.get('/project/1/finish').text
+        self.assertIn('Поправь &lt;ось&gt; графика', returned)
+        self.assertIn('href="/next/project/1?stage=1">Перейти к доработке', returned)
+        self.assertEqual(returned.count('class="is-locked"'), 4)
+        self.assertIn('href="/project/1/finish">Защита и результат', self.client.get('/next/project/1').text)
+
+    def test_finish_plan_progress_and_missing_teacher(self):
+        self.prep_post(goal='  ', process='')
+        self.sign_in(3)
+        before = self.database_snapshot()
+        summary = self.client.get('/project/1/finish').text
+        self.assertIn('Тезисы · 3 из 5', summary)
+        self.assertIn('href="/project/1/preparation"', summary)
+        self.assertEqual(self.database_snapshot(), before)
+        with closing(self.module.get_db()) as conn:
+            conn.execute('DELETE FROM project_members WHERE project_id=2 AND user_id=1')
+            conn.commit()
+        self.assertIn('href="/supervision?project=2">Подключить учителя', self.client.get('/project/2/finish').text)
+
     def test_preparation_gets_are_read_only_and_use_project_navigation(self):
         for user in (1, 3):
             self.sign_in(user)
