@@ -340,7 +340,7 @@ class NavigationCases:
             self.assertIn(f'href="{target}"', page)
         team = self.client.get('/project/2/team').text
         self.assertIn('/project/2#project-members', team)
-        self.assertIn('Добавление и удаление участников доступны в разделе «Управление составом» ниже.', team)
+        self.assertIn('Управление составом', team)
         self.assertNotIn('Удаление участников доступно на доске проекта.', team)
         self.assertEqual(self.database_snapshot(), before)
 

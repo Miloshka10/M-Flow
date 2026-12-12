@@ -238,7 +238,7 @@ def render_page(html, title=None):
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
         '<link rel="stylesheet" href="/static/interface.css?v=20261210-rubric">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">'
-           '<link rel="stylesheet" href="/static/flow.css?v=5">' if authenticated else '')
+           '<link rel="stylesheet" href="/static/flow.css?v=6">' if authenticated else '')
         + ('<script defer src="/static/flow.js?v=1"></script>' if 'class="flow-art"' in html else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -3081,7 +3081,7 @@ def render_collaboration_page(user, title, body, project_id=None, error="", stat
     if back_url:
         back = f'<a class="back" href="{escape(back_url, quote=True)}">{icon('arrow-left')} {escape(back_label or "Назад")}</a>'
     error_html = notice(error, error=True) if error else ''
-    return render_page(PAGE_STYLE + f'''<link rel="stylesheet" href="/static/teamwork.css"><div class="container">{render_header(user)}
+    return render_page(PAGE_STYLE + f'''<link rel="stylesheet" href="/static/teamwork.css?v=2"><div class="container">{render_header(user)}
         <main class="team-page">{back}<h1>{escape(title)}</h1>{project_navigation(project_id, active or request.path.rsplit('/', 1)[-1]) if project_id else ""}{messages}{error_html}{body}</main></div>'''), status
 
 
@@ -3122,7 +3122,8 @@ def teams_directory():
         invitations = conn.execute("""SELECT i.*,p.name AS project_name,u.username AS sender_name FROM team_invitations i
             JOIN projects p ON p.id=i.project_id JOIN users u ON u.id=i.sender_id
             WHERE i.invitee_id=? AND i.state='pending' ORDER BY i.id DESC""",(user['id'],)).fetchall()
-        body = render_directory(candidates,projects,invitations,token,filters,user['role']=='student')
+        selected = next((p['id'] for p in projects if str(p['id']) == request.args.get('project')), None)
+        body = render_directory(candidates, projects, invitations, token, filters, user['role'] == 'student', selected)
     finally:
         conn.close()
     return render_collaboration_page(user,'Участники и приглашения',body,
@@ -3173,16 +3174,15 @@ def answer_team_invitation(invitation_id):
 @login_required
 def project_team(project_id):
     user = get_current_user()
-    name = get_project_name(project_id)
-    if name is None:
-        return render_error_page('Нет доступа','Вы не участвуете в этом проекте.',403)
-    owner = is_project_owner(project_id)
-    if request.method == 'POST' and not owner:
-        return render_error_page('Нет доступа','Управлять составом и ролями может только владелец проекта.',403)
-    token = collaboration_token()
-    conn = get_db()
-    error, status = '',200
-    try:
+    error, status = '', 200
+    with closing(get_db()) as conn:
+        project = get_project_details(project_id, connection=conn)
+        if project is None:
+            return render_error_page('Нет доступа', 'Вы не участвуете в этом проекте.', 403)
+        owner = user['role'] == 'student' and project['owner_id'] == user['id']
+        if request.method == 'POST' and not owner:
+            return render_error_page('Нет доступа', 'Управлять составом и ролями может только владелец проекта.', 403)
+        token = collaboration_token()
         if request.method == 'POST':
             try:
                 change_team(conn,project_id,user['id'],request.form)
@@ -3193,12 +3193,8 @@ def project_team(project_id):
             except ValueError as exc:
                 conn.rollback()
                 error,status = str(exc),400
-        body = render_team(conn,project_id,owner,token)
-        if owner:
-            body += f'<section class="card"><h2>Управление составом</h2><p>Добавление по логину, удаление участников и управление руководителем.</p><a class="action-link" href="/project/{project_id}#project-members">Открыть управление командой {icon('arrow')}</a></section>'
-    finally:
-        conn.close()
-    return render_collaboration_page(user,f'Команда · {name}',body,project_id,error,status)
+        body = render_team(conn, project_id, owner, token)
+    return render_collaboration_page(user, f"Команда · {project['name']}", body, project_id, error, status)
 
 
 @app.route('/project/<int:project_id>/history')

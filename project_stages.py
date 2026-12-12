@@ -174,6 +174,14 @@ def change_stage(conn, project_id, user, form, *, attachments=()):
         raise
 
 
+def presentation_link(url):
+    if safe_web_url(url):
+        return f'<p><a class="action-link" href="{escape(url, quote=True)}" target="_blank" rel="noopener noreferrer">Открыть презентацию {icon('external')}</a></p>'
+    if url:
+        return '<p>Формат сохранённой ссылки на презентацию не поддерживается.</p>'
+    return ''
+
+
 def render_stages(stages, user, token, submitted=None, has_teacher=True, project_id=None,
                   only_number=None, compact=False, return_to=None, criteria_by_stage=None, criterion_files=(), upload_names=(), inline_editor=False):
     completed, current = stage_summary(stages)
@@ -195,10 +203,7 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
             html += f'<p>{explanation}</p>'
         if stage["result"] and not (inline_editor and user["role"] == "student" and stage["state"] in ("todo", "progress")):
             html += ('' if compact else f'<h3>{"Описание проекта" if number == 5 else "Результат этапа"}</h3>') + f'<p class="stage-text" tabindex="0" aria-label="Текст результата этапа {number}">{escape(stage["result"])}</p>'
-        if safe_web_url(stage["presentation_url"]):
-            html += f'<p><a class="action-link" href="{escape(stage["presentation_url"], quote=True)}" target="_blank" rel="noopener noreferrer">Открыть презентацию {icon('external')}</a></p>'
-        elif stage['presentation_url']:
-            html += '<p>Формат сохранённой ссылки на презентацию не поддерживается.</p>'
+        html += presentation_link(stage["presentation_url"])
         if stage.get("author_name"):
             html += f'<small class="work-result-meta">Автор результата: {escape(stage["author_name"])} · {"Отправлено" if stage["state"] == "review" else "Обновлено"}: {format_timestamp(stage["updated_at"])}</small>'
         reviewer = f'<p>{"Учитель предыдущей сдачи" if stage["state"] == "review" else "Учитель"}: {escape(stage["reviewer_name"])}</p>' if stage.get('reviewer_name') else ''
@@ -241,6 +246,8 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
                     html += f'<label>Ссылка на презентацию<input type="url" name="presentation_url" maxlength="2000" placeholder="https://…" value="{escape(values.get("presentation_url", ""), quote=True)}"></label><p>Откройте учителю доступ к презентации.</p>'
                 names = ', '.join(escape(name) for name in upload_names[:FILE_COUNT])
                 reselect = (f'<p>Выберите вложения заново: {names}.</p>' if names else '')
+                save_icon = icon('save') if inline_editor else ''
+                send_icon = icon('send') if inline_editor else ''
                 html += f'''<label>Файлы для сдачи<input type="file" name="attachments" multiple
                     aria-describedby="attachment-help-{number} attachment-error-{number}"
                     data-text-types="{' '.join(sorted(OFFICE | PLAIN | {'xlsx'}))}" data-image-types="{' '.join(sorted(RICH - {'xlsx', 'pdf'}))}"
@@ -248,8 +255,8 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
                     <p class="work-field-hint" id="attachment-help-{number}">{LIMIT_TEXT} Файлы сохраняются при отправке.</p>
                     <p class="attachment-error error" id="attachment-error-{number}" role="alert" hidden></p>
                     {reselect}{project_criteria.student_fields(criteria, submitted, upload_names)}
-                    <div class="stage-actions"><button name="action" value="save" data-ui-icon="save">Сохранить черновик</button>
-                    <button name="action" value="submit" formenctype="multipart/form-data" {"disabled" if not has_teacher else ""}>{"Отправить исправления" if stage_needs_revision(stage) else "Отправить учителю"}</button></div></form>'''
+                    <div class="stage-actions"><button name="action" value="save" data-ui-icon="save">{save_icon}Сохранить черновик</button>
+                    <button name="action" value="submit" formenctype="multipart/form-data" {"disabled" if not has_teacher else ""}>{send_icon}{"Отправить исправления" if stage_needs_revision(stage) else "Отправить учителю"}</button></div></form>'''
                 if compact and not inline_editor:
                     html += '</div></details>'
             elif user["role"] == "teacher" and stage["state"] == "review":

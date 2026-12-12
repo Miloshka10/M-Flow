@@ -96,6 +96,49 @@ class LinearViewTests(unittest.TestCase):
             self.assertIn('<section data-tab-panel="result" hidden>', page)
             self.assertIn(f'href="?stage=1&amp;tab={tab}" data-stage-link="0"', page)
 
+    def test_roster_and_task_tab_share_project_scope_and_permissions(self):
+        self.sign_in()
+        with closing(self.module.get_db()) as conn:
+            conn.execute("""INSERT INTO tasks(id,project_id,title,assignee_id,deadline,stage_number)
+                            VALUES(66,2,'<Личная задача>',3,'2001-01-01',1)""")
+            conn.execute("""INSERT INTO tasks(id,project_id,title,deadline)
+                            VALUES(67,2,'Общая задача','2000-01-01')""")
+            conn.commit()
+        before = self.fixture.database_snapshot()
+        for uid in (3, 1):
+            self.sign_in(uid)
+            team = self.client.get('/project/2/team').text
+            self.assertIn('href="/next/project/2?tab=tasks&amp;assignee=3"', team)
+            self.assertIn('href="/project/2?view_stage=1#task-66"', team)
+            self.assertNotIn('Общая задача', team)
+            tab = self.client.get('/next/project/2?tab=tasks&assignee=3').text
+            for page in (team, tab):
+                self.assertIn('&lt;Личная задача&gt;', page)
+                self.assertNotIn('<Личная задача>', page)
+            self.assertIn('Общая задача', tab)
+            self.assertIn('data-due="overdue"', tab)
+            self.assertIn('data-entry-stage="0"', tab)
+            self.assertEqual('data-create-task' in tab, uid == 3)
+            self.assertEqual('data-task-filter="mine"' in tab, uid == 3)
+            self.assertEqual('name="role_text"' in team, uid == 3)
+        self.assertEqual(self.fixture.database_snapshot(), before)
+
+    def test_project_invitation_search_only_remembers_owned_project(self):
+        self.fixture.add_candidate()
+        self.sign_in()
+        with closing(self.module.get_db()) as conn:
+            conn.execute("INSERT INTO projects(id,name,owner_id) VALUES(88,'Ещё один проект',3)")
+            conn.commit()
+        self.assertIn('href="/teams?project=2#people"', self.client.get('/project/2/team').text)
+        page = self.client.get('/teams?project=2&q=candidate').text
+        self.assertIn('name="project" value="2"', page)
+        self.assertIn('<option value="2" selected>', page)
+        self.assertIn('href="/teams?project=2#people"', page)
+        for invalid in ('3', '2x', '9' * 40):
+            page = self.client.get('/teams?project=' + invalid).text
+            self.assertNotIn('name="project" value=', page)
+            self.assertNotIn('<option value="2" selected>', page)
+
     def test_new_routes_cannot_mutate_data(self):
         self.sign_in()
         before = self.fixture.database_snapshot()
