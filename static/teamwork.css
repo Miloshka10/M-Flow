@@ -23,3 +23,54 @@
 .team-person summary { color: var(--mf-accent); font-weight: 600; }
 @media (max-width:1000px) { .team-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width:650px) { .team-directory, .team-filters { grid-template-columns:minmax(0,1fr); } }
+
+/* Project roster */
+.roster {overflow-wrap:anywhere; container-type:inline-size;}
+.roster-head,.roster-line {display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.roster-head {margin:8px 0 16px;}
+html body.mf-v2 .roster h2 {margin:28px 0 14px;font-size:20px;letter-spacing:-.03em;}
+html body.mf-v2 .roster-head h2 {margin:0 auto 0 0;}
+.roster h2 span {font-size:15px;margin-left:4px;color:var(--mf-muted);font-weight:500;vertical-align:1px;}
+.roster-list {background:var(--mf-card);border:1px solid var(--mf-line);border-radius:16px;overflow:clip;}
+.roster-list > * + * {border-top:1px solid var(--mf-line);}
+.roster-grid,.roster-line {padding:20px 24px;}
+.roster-grid {display:grid;grid-template-columns: minmax(0,1.25fr) minmax(144px,.7fr) minmax(0,1fr);gap:22px;align-items:center;}
+.roster-labels,.roster-muted,.roster-person,.roster-next small {color:var(--mf-muted);font-size:14px;}
+.roster-labels {font-size:13px;padding-block:12px;}
+.roster-line {justify-content:space-between;font-size:14px;}
+.roster-mentor {background:color-mix(in srgb,var(--flow-wash) 34%,var(--mf-card));}
+.roster-person {display:flex;gap:14px;align-items:flex-start;line-height:1.55;min-width:0;}
+.roster-person b {
+  display:grid;place-items:center;flex:none;width:44px;height:44px;
+  background:var(--flow-wash);color:var(--flow-accent);font-size:16px;border-radius:50%;
+}
+.roster-line .roster-person b {background:var(--mf-bg);color:var(--mf-muted);}
+.roster-mentor .roster-person b {background:var(--flow-ink);color:var(--mf-card);}
+.roster-person strong {display:block;color:var(--mf-text);font-size:16px;font-weight:600;}
+.roster-person small {display:block;margin-top:3px;font-size:13px;}
+html body.mf-v2 .roster details {padding:0;margin:0;background:none;border:0;}
+html body.mf-v2 .roster summary {display:inline-block;color:var(--flow-accent);font-weight:500;font-size:14px;padding:3px 0;cursor:pointer;list-style:none;}
+.roster summary::-webkit-details-marker {display:none;}
+.roster summary svg {width:15px;height:15px;margin-left:3px;}
+.roster form {min-width:0;margin:0;}
+.roster details label {display:grid;gap:6px;margin:12px 0;}
+.roster input {min-width:0;width:100%;}
+.roster-progress,.roster-next {display:grid;gap:6px;padding:4px 0;font-size:15px;line-height:1.45;align-content:center;min-height:44px;}
+.roster-progress {max-width:164px;color:var(--flow-accent);}
+.roster-progress span,.roster-next small,.roster-finished {display:flex;align-items:center;gap:7px;}
+.roster-progress span,.roster-finished {font-size:14px;color:var(--flow-accent);}
+.roster progress {appearance:none;height:6px;border:none;border-radius:8px;width:100%;overflow:hidden;background:var(--mf-line);color:var(--flow-accent);}
+.roster progress::-webkit-progress-bar {background:var(--mf-line);}
+.roster progress::-webkit-progress-value {background:var(--flow-accent);border-radius:8px;}
+.roster progress::-moz-progress-bar {background:var(--flow-accent);border-radius:8px;}
+.roster .roster-next small.deadline-overdue {color:var(--mf-danger);}
+@container (max-width:680px) {
+  .roster-grid,.roster-line {padding:16px;}
+  .roster-grid {grid-template-columns:minmax(0,1fr);gap:12px;}
+  .roster-head h2 {width:100%;}
+  .roster-head {gap:8px;}
+  .roster-labels,.roster-none {display:none;}
+  .roster-progress {max-width:100%;}
+  .roster details summary {min-height:34px;}
+  .roster-line form {max-width:100%;}
+}

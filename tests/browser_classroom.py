@@ -78,6 +78,42 @@ def rich_test_uploads():
     ]
 
 
+def exercise_project_studio(student, teacher, base, project_path):
+    editor = base + '/next' + project_path
+    title = 'Уточнить место измерений'
+    student.goto(editor)
+    student.locator('[data-tab=tasks]').click()
+    student.locator('[data-create-task]').click()
+    drawer = student.locator('#drawer-task-create')
+    expect(drawer).to_be_visible()
+    expect(drawer.locator('select[name=stage_number]')).to_have_value('1')
+    drawer.locator('[name=title]').fill(title)
+    drawer.locator('select[name=assignee_id]').select_option(label='student-smoke')
+    drawer.get_by_role('button', name='Добавить', exact=True).click()
+    expect(student.locator('.task-card').filter(has_text=title).first).to_be_attached()
+    student.goto(editor)
+    student.locator('[data-stage-tasks]:visible').click()
+    expect(student.get_by_label('Область поиска задач')).to_have_value('stage')
+    student.locator('[data-task-filter=mine]').click()
+    expect(student.locator('.desk-task:visible')).to_contain_text(title)
+    student.locator('[data-task-filter=done]').click()
+    student.locator('[data-clear-tasks]').click()
+    search = student.get_by_label('Поиск по задаче или исполнителю')
+    search.fill('Нет совпадения')
+    expect(student.locator('[data-clear-tasks]')).to_be_visible()
+    search.fill('ИЗМЕРЕНИЙ')
+    student.locator('.desk-task:visible').click()
+    expect(student.locator('dialog[open] h2').first).to_have_text(title)
+    teacher.goto(base + project_path + '/team')
+    teacher.locator('.roster-progress').click()
+    expect(teacher.locator('[data-person-filter]')).to_contain_text('student-smoke')
+    expect(teacher.locator('[data-create-task]')).to_have_count(0)
+    expect(teacher.locator('.desk-task:visible')).to_contain_text(title)
+    teacher.locator('[data-person-filter]').click()
+    expect(teacher.locator('[data-person-filter]')).to_be_hidden()
+    print('PASS: stage task, mobile search, filters, task drawer and teacher roster.')
+
+
 def exercise(browser, base):
     real_analysis = os.environ.get('M_FLOW_TEST_OLLAMA') == '1'
     criterion = 'В PDF приведены три показания датчика A'
@@ -186,10 +222,14 @@ def exercise(browser, base):
     search.press('Enter')
     expect(search).to_have_value('Метеостанция')
     expect(student.locator('#my-projects')).to_contain_text('Метеостанция')
+    exercise_project_studio(student, teacher, base, project_path)
     student.goto(base + editor_path)
     result_field = student.locator('textarea[name="result"]')
     evidence_note = student.locator('textarea[name^="evidence_note_"]')
     result_field.fill('Черновик результатов')
+    student.locator('[data-tab=tasks]').click()
+    student.go_back()
+    expect(result_field).to_have_value('Черновик результатов')
     evidence_note.fill('Пояснение из черновика')
     expect(student.get_by_text('Текст сохранён в этой вкладке.', exact=False)).to_be_visible()
     student.once('dialog', lambda dialog: dialog.accept())
@@ -224,6 +264,9 @@ def exercise(browser, base):
     evidence_note.fill('Пока есть один замер.')
     student.get_by_label('Файл для критерия').select_option(label='measurements.txt')
     submit_stage(student, 'Первый результат замеров')
+    teacher.goto(base + editor_path)
+    expect(teacher.locator('.desk-submission')).to_contain_text('student-smoke')
+    expect(teacher.locator('.studio-tool').get_by_role('link', name='report.pdf')).to_be_visible()
     student.goto(base + project_path + '/finish')
     expect(student.locator('.finish-summary header')).to_contain_text('Этап 1 на проверке')
     student.get_by_role('link', name='Посмотреть сдачу', exact=True).click()

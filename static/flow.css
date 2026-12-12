@@ -232,7 +232,7 @@ html body.mf-v2[data-design-suite] .teacher-workspace .teacher-hero {
 }
 html body.mf-v2[data-design-suite] .student-home-focus .student-home-current,
 html body.mf-v2[data-design-suite] .teacher-workspace .teacher-hero,
-.student-studio .studio-heading {
+.project-studio .studio-heading {
   position:relative;
   isolation:isolate;
   overflow:clip;
@@ -492,34 +492,34 @@ html body.mf-v2[data-design-suite] .teacher-dashboard-grid .ds-queue-material { 
     text-align:end;
   }
 }
-.student-studio .studio-heading {
+.project-studio .studio-heading {
   padding:24px clamp(18px,3.8vw,60px);
   align-items:flex-start;
   flex-direction:column;
   gap:12px;
   border-bottom:1px solid var(--flow-cover-line);
 }
-.student-studio .studio-heading > div:first-of-type { max-width:52%; }
-.student-studio .studio-heading h1 { color:var(--flow-ink); }
-.student-studio .studio-heading p { color:var(--flow-muted); }
-.student-studio .studio-progress {
+.project-studio .studio-heading > div:first-of-type { max-width:52%; }
+.project-studio .studio-heading h1 { color:var(--flow-ink); }
+.project-studio .studio-heading p { color:var(--flow-muted); }
+.project-studio .studio-progress {
   width:168px;
   flex-basis:auto;
 }
-.student-studio .studio-progress span { color:var(--flow-ink); }
-.student-studio .studio-progress i { background:color-mix(in srgb,var(--flow-muted) 24%,transparent); }
-.student-studio .studio-progress i.complete { background:var(--flow-accent); }
-.student-studio .lw-viewbar { background:var(--lx-panel); border-bottom:1px solid var(--lx-line); }
-body[data-linear-view] .student-studio .lx-nav-row[aria-current=step],
-.student-studio .studio-paper-meta span:last-child {
+.project-studio .studio-progress span { color:var(--flow-ink); }
+.project-studio .studio-progress i { background:color-mix(in srgb,var(--flow-muted) 24%,transparent); }
+.project-studio .studio-progress i.complete { background:var(--flow-accent); }
+.project-studio .lw-viewbar { background:var(--lx-panel); border-bottom:1px solid var(--lx-line); }
+body[data-linear-view] .project-studio .lx-nav-row[aria-current=step],
+.project-studio .studio-paper-meta span:last-child {
   color:var(--flow-accent);
   background:var(--flow-wash);
 }
-.student-studio .studio-paper-meta span:last-child { padding:5px 10px; border-radius:6px; font-weight:550; }
-.student-studio .ln-stage-editor textarea[name=result] { border-radius:10px; border-color:var(--lx-line); background:var(--lx-bg); }
-.student-studio .ln-stage-editor textarea[name=result]:focus-visible { outline-color:var(--flow-accent); }
-.student-studio .studio-tool h2 { display:flex; gap:7px; align-items:center; }
-.student-studio .studio-tool h2 small { background:var(--flow-wash); color:var(--flow-accent); padding:3px 7px; border-radius:6px; }
+.project-studio .studio-paper-meta span:last-child { padding:5px 10px; border-radius:6px; font-weight:550; }
+.project-studio .ln-stage-editor textarea[name=result] { border-radius:10px; border-color:var(--lx-line); background:var(--lx-bg); }
+.project-studio .ln-stage-editor textarea[name=result]:focus-visible { outline-color:var(--flow-accent); }
+.project-studio .studio-tool h2 { display:flex; gap:7px; align-items:center; }
+.project-studio .studio-tool h2 small { background:var(--flow-wash); color:var(--flow-accent); padding:3px 7px; border-radius:6px; }
 @media(max-width:700px), (min-width:801px) and (max-width:1070px) {
   .flow-art { width:100%; height:118px; mask-image:linear-gradient(transparent,#000 5%); }
   html body.mf-v2[data-design-suite] .student-home-focus .student-home-current,
@@ -566,14 +566,14 @@ body[data-linear-view] .student-studio .lx-nav-row[aria-current=step],
   html body.mf-v2[data-design-suite] .student-home-focus .student-home-path { padding-block:12px; }
   html body.mf-v2[data-design-suite] .student-home-path .student-path-step { min-height:44px; }
   .flow-planner > section { grid-row:1; }
-  .student-studio .studio-heading { align-items:start; gap:8px; flex-direction:column; padding:14px 16px; }
-  .student-studio .studio-heading p { display:none; }
-  .student-studio .studio-heading h1 { font-size:21px; line-height:1.2; }
-  .student-studio .studio-paper-meta { padding-bottom:7px; margin-bottom:10px; }
-  .student-studio .ln-stage-editor .stage-actions button { min-height:44px; flex:1 1 11rem; }
-  .student-studio .studio-heading > div:first-of-type { max-width:100%; }
-  .student-studio .studio-progress { flex-basis:auto; width:min(190px,65%); }
-  .student-studio .flow-art { width:45%; height:72px; mask-image:linear-gradient(to right,transparent,#000 31%); }
+  .project-studio .studio-heading { align-items:start; gap:8px; flex-direction:column; padding:14px 16px; }
+  .project-studio .studio-heading p { display:none; }
+  .project-studio .studio-heading h1 { font-size:21px; line-height:1.2; }
+  .project-studio .studio-paper-meta { padding-bottom:7px; margin-bottom:10px; }
+  .project-studio .ln-stage-editor .stage-actions button { min-height:44px; flex:1 1 11rem; }
+  .project-studio .studio-heading > div:first-of-type { max-width:100%; }
+  .project-studio .studio-progress { flex-basis:auto; width:min(190px,65%); }
+  .project-studio .flow-art { width:45%; height:72px; mask-image:linear-gradient(to right,transparent,#000 31%); }
 }
 @media(max-width:520px) {
   .flow-title time { font-size:13px; }
@@ -591,12 +591,12 @@ html.ds-enhanced body[data-design-suite] [data-suite-view="home"] > #my-projects
 html.ds-enhanced body[data-design-suite] [data-suite-view="projects"] > #my-projects { margin-top:0; }
 html body.mf-v2 .project-people-links { display:flex; flex-wrap:wrap; gap:8px 18px; margin:16px 0; }
 html body.mf-v2 .project-people-links a { min-height:36px; display:inline-flex; align-items:center; gap:6px; }
-.student-studio .studio-guide { margin:10px 0; color:var(--lx-muted); font-size:14px; }
-.student-studio .studio-guide summary { cursor:pointer; padding:6px 0; }
-.student-studio .studio-due { display:block; font-size:13px; margin-top:4px; color:var(--lx-muted); }
-.student-studio .studio-due.deadline-overdue { color:var(--mf-danger, #c85046); }
-.student-studio .ln-stage-editor .form-unsaved-note { color:var(--lx-text); border-left:3px solid var(--flow-accent); padding:6px 10px; margin:0; }
-.student-studio .ln-stage-editor .stage-comment { overflow-wrap:anywhere; }
+.project-studio .studio-guide { margin:10px 0; color:var(--lx-muted); font-size:14px; }
+.project-studio .studio-guide summary { cursor:pointer; padding:6px 0; }
+.project-studio .studio-due { display:block; font-size:13px; margin-top:4px; color:var(--lx-muted); }
+.project-studio .studio-due.deadline-overdue { color:var(--mf-danger, #c85046); }
+.project-studio .ln-stage-editor .form-unsaved-note { color:var(--lx-text); border-left:3px solid var(--flow-accent); padding:6px 10px; margin:0; }
+.project-studio .ln-stage-editor .stage-comment { overflow-wrap:anywhere; }
 
 /* Teacher workspaces share a direct route to each class and submission. */
 .teacher-classes { margin:20px 0; min-width:0; }

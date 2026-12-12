@@ -1,6 +1,9 @@
 """Профили навыков и добровольные межклассные команды проектов."""
 
 import json
+from collections import defaultdict
+from deadlines import business_today, deadline_info, task_sort_key
+from interface import icon
 from html import escape
 from design_suite import initials
 from database import execute_schema_script, begin_project_write, begin_invitation_write, form_database_id
@@ -189,7 +192,7 @@ def render_profile(profile, token, form=None):
         <button data-ui-icon="save">Сохранить профиль</button></form></section>'''
 
 
-def render_directory(candidates, projects, invitations, token, filters, is_student):
+def render_directory(candidates, projects, invitations, token, filters, is_student, selected_project=None):
     body = '<div class="team-toolbar"><a class="teacher-primary-link" href="/skills">Мои навыки</a></div>' if is_student else ''
     if is_student:
         body += '<section class="card" id="team-invitations" tabindex="-1"><h2>Приглашения в команды</h2>'
@@ -202,9 +205,13 @@ def render_directory(candidates, projects, invitations, token, filters, is_stude
         body += '</section>'
     filtered = any(filters.values())
     expanded = ' open' if any(filters[k] for k in ('skill', 'direction', 'class_name')) else ''
-    reset = '<a class="action-link" href="/teams#people">Сбросить</a>' if filtered else ''
+    directory_url = f'/teams?project={selected_project}#people' if selected_project else '/teams#people'
+    project_input = f'<input type="hidden" name="project" value="{selected_project}">' if selected_project else ''
+    options = ''.join(f'<option value="{p["id"]}"{" selected" if p["id"] == selected_project else ""}>{escape(p["name"])}</option>'
+                      for p in projects)
+    reset = f'<a class="action-link" href="{directory_url}">Сбросить</a>' if filtered else ''
     body += f'''<h2 id="people" tabindex="-1">Найти участников</h2>
-        <form method="get" class="team-filters directory-search" action="/teams#people">
+        <form method="get" class="team-filters directory-search" action="/teams#people">{project_input}
         <label>Поиск учеников<input name="q" placeholder="Логин, навык или интерес" value="{escape(filters['q'], quote=True)}"></label>
         <button data-ui-icon="search">Найти</button>
         <details{expanded}><summary>Фильтры</summary><div>
@@ -216,7 +223,6 @@ def render_directory(candidates, projects, invitations, token, filters, is_stude
         tags = ''.join(f'<span class="team-skill">{escape(skill)}</span>' for skill in item['skills'])
         body += f'''<article class="card team-person"><h2>{escape(item['username'])}</h2><p>{escape(item['class_name'])} · {escape(item['direction'])}</p><div class="team-skills">{tags}</div><p class="team-text">{escape(item['bio'])}</p>'''
         if projects:
-            options = ''.join(f'<option value="{project["id"]}">{escape(project["name"])}</option>' for project in projects)
             body += f'''<details><summary data-ui-icon="team">Пригласить в проект</summary><form method="post" action="/teams/invite" class="team-invite-form">{hidden_token(token)}
                 <input type="hidden" name="student_id" value="{item['user_id']}"><label>Проект<select name="project_id">{options}</select></label>
                 <label>Роль в команде<input name="role_text" maxlength="100" placeholder="Например, разработчик"></label>
@@ -230,33 +236,90 @@ def render_directory(candidates, projects, invitations, token, filters, is_stude
     return body
 
 
+def task_brief(pid, member, tasks, today):
+    if not tasks:
+        return '<span class="roster-muted">Нет задач</span><span class="roster-muted roster-none">—</span>'
+    done = sum(t['status'] == 'done' for t in tasks)
+    next_task = min((t for t in tasks if t['status'] != 'done'),
+                    key=lambda t: task_sort_key(t, 'deadline'), default=None)
+    progress = f'''<a class="roster-progress" href="/next/project/{pid}?tab=tasks&amp;assignee={member['id']}">
+        <span>Готово {done} из {len(tasks)} {icon("arrow")}</span>
+        <progress value="{done}" max="{len(tasks)}" aria-label="Выполнено задач"></progress></a>'''
+    if not next_task:
+        return progress + f'<span class="roster-finished">{icon("check")} Все задачи выполнены</span>'
+    due = deadline_info(next_task['deadline'], next_task['status'], today)
+    date = due['display_date'] if due['state'] == 'future' else due['label']
+    stage = f"?view_stage={next_task['stage_number']}" if next_task['stage_number'] else ''
+    return progress + f'''<a class="roster-next" href="/project/{pid}{stage}#task-{next_task['id']}">
+        {escape(next_task['title'])}<small class="{due['css']}">{icon("calendar")}{date}</small></a>'''
+
+
+def roster_member(member, editable, token):
+    name = escape(member['username'])
+    role = 'Руководитель' if member['role'] == 'teacher' else 'Владелец' if member['is_owner'] else 'Ученик'
+    if member['role'] == 'student' and member['role_text']:
+        role += ' · ' + escape(member['role_text'])
+    profile = ''
+    if member['discoverable'] and member['role'] == 'student':
+        tags = [member['class_name'], member['direction'], *json.loads(member['skills_json'])]
+        if any(tags):
+            profile = '<small>' + ' · '.join(escape(tag) for tag in tags if tag) + '</small>'
+    if editable and member['is_member']:
+        role = f'''<details><summary aria-label="Роль в команде, {name}">{role} {icon('edit')}</summary>
+           <form method="post">{hidden_token(token)}
+           <input type="hidden" name="action" value="role">
+           <input type="hidden" name="student_id" value="{member['id']}">
+           <label>Роль в команде<input name="role_text" maxlength="100" value="{escape(member['role_text'] or '',quote=True)}"></label>
+           <button class="secondary" data-ui-icon="save">Сохранить роль</button></form></details>'''
+    return f'''<div class="roster-person"><b aria-hidden="true">{escape(initials(member['username']))}</b>
+        <div><strong>{name}</strong>{role}{profile}</div></div>'''
+
+
 def render_team(conn, project_id, owner, token):
-    members = conn.execute("""SELECT u.id,u.username,u.role,p.class_name,p.direction,p.skills_json,p.discoverable,r.role_text,
-        EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=? AND m.user_id=u.id) AS is_member
-        FROM users u LEFT JOIN student_profiles p ON p.user_id=u.id
-        LEFT JOIN team_member_roles r ON r.project_id=? AND r.user_id=u.id
-        WHERE u.id IN (SELECT user_id FROM project_members WHERE project_id=?)
-        OR u.id=(SELECT owner_id FROM projects WHERE id=?) ORDER BY u.role,u.username""", (project_id, project_id, project_id, project_id)).fetchall()
-    directory_label = 'Подобрать участников по навыкам' if owner else 'Каталог учеников'
-    body = f'<details class="ds-guide"><summary>Об участии в проекте</summary><p>Команда общая для проекта: классы и направления не ограничивают участие.</p></details><a class="teacher-primary-link" href="/teams#people">{directory_label}</a><div class="team-directory">'
-    for member in members:
-        body += f'<section class="card team-person"><span class="ds-avatar ds-avatar-{member["role"]}" aria-hidden="true">{escape(initials(member["username"]))}</span><h2>{escape(member["username"])}</h2><p>{"Учитель" if member["role"] == "teacher" else "Ученик"}</p>'
-        if member['discoverable']:
-            body += f'<p>{escape(member["class_name"])} · {escape(member["direction"])}</p><div class="team-skills">' + ''.join(f'<span class="team-skill">{escape(s)}</span>' for s in json.loads(member['skills_json'])) + '</div>'
-        body += '<p>Проверяет этапы, видеозащиту и выставляет оценки.</p>' if member['role'] == 'teacher' else f'<p>Роль: {escape(member["role_text"] or "Пока не указана")}</p>'
-        if owner and member['role'] == 'student' and member['is_member']:
-            body += f'''<details class="ds-role-editor"><summary>Роль в команде</summary><form method="post" class="team-invite-form">{hidden_token(token)}<input type="hidden" name="action" value="role"><input type="hidden" name="student_id" value="{member['id']}">
-                <label>Роль в команде<input name="role_text" maxlength="100" value="{escape(member['role_text'] or '',quote=True)}"></label><button class="secondary" data-ui-icon="save">Сохранить роль</button></form></details>'''
-        body += '</section>'
+    members = conn.execute("""SELECT u.id,u.username,u.role,p.class_name,p.direction,p.skills_json,p.discoverable,
+        r.role_text, u.id=pr.owner_id AS is_owner, m.user_id IS NOT NULL AS is_member
+        FROM projects pr JOIN users u ON u.id IN (SELECT user_id FROM project_members WHERE project_id=?
+            UNION SELECT owner_id FROM projects WHERE id=?)
+        LEFT JOIN project_members m ON m.project_id=pr.id AND m.user_id=u.id
+        LEFT JOIN student_profiles p ON p.user_id=u.id
+        LEFT JOIN team_member_roles r ON r.project_id=pr.id AND r.user_id=u.id
+        WHERE pr.id=? ORDER BY is_owner DESC,u.username""", (project_id, project_id, project_id)).fetchall()
+    assigned = defaultdict(list)
+    for task in conn.execute("""SELECT id,title,status,deadline,assignee_id,stage_number
+            FROM tasks WHERE project_id=? AND assignee_id IS NOT NULL""", (project_id,)).fetchall():
+        assigned[task['assignee_id']].append(task)
+    today = business_today()
+    students = [m for m in members if m['role'] == 'student']
+    teachers = [m for m in members if m['role'] == 'teacher']
+    actions = f'<a class="action-link" href="/teams#people">{icon("search")} Каталог учеников</a>'
+    if owner:
+        actions = f'''<a class="action-link" href="/project/{project_id}#project-members">{icon('settings')} Управление составом</a>
+            <a class="teacher-primary-link" href="/teams?project={project_id}#people">{icon('plus')} Пригласить</a>'''
+    body = f'''<div class="roster">
+        <div class="roster-head"><h2>Участники <span>{len(members)}</span></h2>{actions}</div>
+        <div class="roster-list">
+        <div class="roster-grid roster-labels" aria-hidden="true"><span>Ученик и роль</span><span>Задачи</span><span>Ближайшая задача</span></div>'''
+    for member in students:
+        body += (f'<article class="roster-grid">{roster_member(member, owner, token)}'
+                 + task_brief(project_id, member, assigned[member['id']], today) + '</article>')
+    if not students:
+        body += '<div class="roster-line">В команде пока нет учеников</div>'
+    for teacher in teachers:
+        body += f'<div class="roster-line roster-mentor">{roster_member(teacher, False, token)}</div>'
+    if not teachers:
+        connect = f'<a href="/supervision?project={project_id}">Подключить учителя {icon("arrow")}</a>' if owner else ''
+        body += f'<div class="roster-line roster-mentor">Руководитель пока не назначен{connect}</div>'
     body += '</div>'
     if owner:
         pending = conn.execute("""SELECT i.*,u.username FROM team_invitations i JOIN users u ON u.id=i.invitee_id
             WHERE i.project_id=? AND i.state='pending' ORDER BY i.id DESC""", (project_id,)).fetchall()
-        body += '<section class="card"><h2>Отправленные приглашения</h2>'
-        for invitation in pending:
-            body += f'''<article class="team-invite"><strong>{escape(invitation['username'])}</strong><p>{escape(invitation['role_text'])} · Ожидается ответ</p><form method="post">{hidden_token(token)}
-                <input type="hidden" name="invitation_id" value="{invitation['id']}"><button class="secondary" name="action" value="cancel" data-ui-icon="close">Отменить приглашение</button></form></article>'''
-        if not pending:
-            body += '<p>Нет приглашений, ожидающих ответа.</p>'
-        body += '<p>Добавление и удаление участников доступны в разделе «Управление составом» ниже.</p></section>'
-    return body
+        if pending:
+            body += f'<h2>Ждём ответа <span>{len(pending)}</span></h2><div class="roster-list">'
+            for invitation in pending:
+                body += f'''<div class="roster-line">
+                    <div class="roster-person"><b aria-hidden="true">{icon("mail")}</b>
+                    <div><strong>{escape(invitation['username'])}</strong>{escape(invitation['role_text'] or "Ученик")}</div></div>
+                    <form method="post">{hidden_token(token)}<input type="hidden" name="invitation_id" value="{invitation['id']}">
+                    <button class="secondary" name="action" value="cancel" data-ui-icon="close">Отменить приглашение</button></form></div>'''
+            body += '</div>'
+    return body + '</div>'
