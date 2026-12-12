@@ -265,6 +265,7 @@ def exercise(browser, base):
     expect(remark.get_by_text('Добавьте два замера и единицы измерения.', exact=True)).to_be_visible()
     expect(remark.get_by_text('Отправка №1', exact=False)).to_be_visible()
     resume = remark.get_by_role('link', name='К результату этапа')
+    student.wait_for_load_state('load')
     resume.focus()
     expect(resume).to_be_focused()
     resume.press('Enter')
@@ -460,6 +461,46 @@ def exercise(browser, base):
     if real_analysis:
         assert outsider.goto(review_path).status == 403
         print('PASS: real Ollama report, PDF original download, XLSX and OCR coverage, private report history.')
+    # Disposable mailbox only. No transport or external recipient is used.
+    import app
+    from account_mail import MailSettings
+    from account_recovery_cases import Mailbox
+    box = Mailbox()
+    with patch.dict(app.app.config, MAIL_SETTINGS=MailSettings('smtp.invalid', 587, 'fake', 'fake',
+                    'sender@example.org', base, 'starttls'), MAIL_DISPATCHER=box):
+        student.goto(base + '/profile/email')
+        student.locator('#recovery-email').fill('student@example.org')
+        student.locator('input[name=password]').fill('browser-smoke-password')
+        student.get_by_role('button', name='Отправить подтверждение').click()
+        student.wait_for_load_state('load')
+        box.flush()
+        student.goto(base + '/email/confirm#token=' + box.token())
+        student.get_by_role('button', name='Подтвердить', exact=True).click()
+        expect(student.locator('[data-access-state=confirmed]')).to_be_visible()
+        recovery = browser.new_page(viewport={'width': 360, 'height': 820})
+        recovery.set_default_timeout(10000)
+        recovery.goto(base + '/forgot-password')
+        recovery.locator('#recover-name').fill('student-smoke')
+        recovery.locator('#recover-email').fill('student@example.org')
+        recovery.locator('.auth-submit').click()
+        expect(recovery.locator('[data-access-state=sent]')).to_be_visible()
+        box.flush()
+        recovery.goto(base + '/reset-password#token=' + box.token())
+        recovery.locator('#reset-password').fill('new-browser-password')
+        assert not urlsplit(recovery.url).fragment
+        recovery.locator('#reset-repeat').fill('new-browser-password')
+        recovery.get_by_role('button', name='Сменить пароль').click()
+        recovery.get_by_role('link', name='Перейти ко входу').click()
+        recovery.locator('#auth-username').fill('student-smoke')
+        recovery.locator('#auth-password').fill('new-browser-password')
+        recovery.locator('.auth-submit').click()
+        recovery.wait_for_url(base + '/')
+        recovery.goto(base + project_path + '/finish')
+        expect(recovery.locator('.finish-summary')).to_contain_text('45 / 45')
+        student.goto(base + project_path + '/finish')
+        assert urlsplit(student.url).path == '/login'
+        recovery.close()
+    print('PASS: mailbox confirmation, password reset, revoked session and preserved grade.')
     print('PASS: criteria, revised evidence in the teacher review, mobile passport, saved versions and presentation.')
     print('PASS: class assignment, consent, five stages, return and resubmission, defense, grade and outsider isolation.')
 
