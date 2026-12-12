@@ -390,3 +390,29 @@ html[data-theme="light"] #account-entry .brand { color: #0c2628; }
   #account-entry .entry-roles a[aria-current] { border-color: Highlight; }
   #account-entry :is(.access-field input,.auth-submit) { border: 1px solid ButtonText; }
 }
+
+/* Password reset and email verification share the entry page and its theme. */
+#account-entry.auth-mode-recovery h1 { margin-bottom: 14px; text-wrap: balance; overflow-wrap: anywhere; }
+#account-entry .recovery-intro { margin: 0 0 24px; color: var(--quiet); font-size: 16px; line-height: 1.5; }
+#account-entry.auth-mode-recovery .access-field input { padding-inline-start: 14px; }
+#account-entry.auth-mode-recovery .has-toggle input { padding-inline-end: 54px; }
+#account-entry .access-token-actions { margin: 0; border: 0; padding: 0; min-width: 0; }
+#account-entry .access-token-actions:not([hidden]) { display:grid; gap:16px; }
+#account-entry.auth-mode-recovery [hidden] {display:none!important;}
+#account-entry.auth-mode-recovery :is(.access-feedback,.access-token-help) {
+  border-radius: 12px; padding: 14px 16px; border: 1px solid var(--line); background: var(--field);
+  color: var(--ink); margin: 0 0 12px; font-size: 15px; line-height: 1.5;
+}
+#account-entry .access-token-help p { margin: 6px 0 0; color:var(--quiet); }
+#account-entry.auth-mode-recovery details {background:none;border:0;margin:6px 0;padding:0;color:var(--quiet);}
+#account-entry.auth-mode-recovery summary {
+  cursor:pointer; padding:12px 0; min-height:44px; font-size:15px; font-weight:550; color:var(--ink);
+}
+#account-entry.auth-mode-recovery details p { margin: 0 0 12px; font-size: 15px; line-height: 1.5; }
+#account-entry .recovery-back {display:flex;flex-wrap:wrap;gap:4px 24px;border-top:1px solid var(--line);margin-top:14px;padding-top:10px;}
+#account-entry .recovery-back a, #account-entry.auth-mode-recovery .action-link {display:inline-flex; align-items:center; gap:8px; min-height:44px; font-weight:550; color:var(--accent);}
+#account-entry .access-primary-link {display:flex;justify-content:center;align-items:center;text-align:center;min-height:48px;
+  padding:10px 14px; margin:18px 0; border:0; border-radius:10px; background:var(--accent); color:var(--on-accent);}
+@media (max-width:760px) {
+  html body.mf-v2 #account-entry.auth-mode-recovery { --banner: min(45vw,22svh); }
+}

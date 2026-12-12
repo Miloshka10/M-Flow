@@ -201,7 +201,7 @@ def normalize_report(payload, sources, *, stage_criteria=()):
     return dict(summary=summary, checks=checks, suggestions=suggestions, question=clip(payload.get('question'), 280))
 
 
-def analyze(model, submission, attachment_inputs, stage, instructions, terms, *, stage_criteria=()):
+def analyze(model, submission, attachment_inputs, stage, instructions, terms, *, stage_criteria=(), before_send=None):
     cloud = model == CLOUD_MODEL
     if not cloud:
         try:
@@ -223,7 +223,9 @@ def analyze(model, submission, attachment_inputs, stage, instructions, terms, *,
             queries.extend(terms[key] or '' for key in ('goal', 'materials'))
         for file_id, name, content in attachment_inputs:
             passages, coverage = review_passages(name, content, queries)
-            files.append(dict(id=file_id, name=name, coverage=coverage))
+            files.append(dict(id=file_id, name=name, coverage=coverage,
+                              locations=list(dict.fromkeys(label for label, _ in passages if label)),
+                              characters=sum(len(text) for _, text in passages)))
             limited |= coverage != FULL_TEXT
             for index, (location, excerpt) in enumerate(passages, 1):
                 source_id = f'file-{file_id}' if index == 1 else f'file-{file_id}-{index}'
@@ -244,8 +246,15 @@ def analyze(model, submission, attachment_inputs, stage, instructions, terms, *,
             data['stage_criteria'] = list(stage_criteria)
             prompt += ('\nЕсли передан stage_criteria, проверь каждый из заданных критериев отдельно. '
                        'Верни ровно одну проверку на критерий с его дословным названием. Не добавляй и не дроби критерии.')
+        if cloud:
+            # Keep original file names and private download links on our server.
+            aliases = {row['id']: f'Файл {i}' for i, row in enumerate(files, 1)}
+            data['coverage'] = [dict(file=aliases[row['id']], status=row['coverage']) for row in files]
+            data['sources'] = [dict(s, label=aliases[s['attachment']]) if s.get('attachment') else s for s in sources]
         messages = [dict(role='system', content=prompt),
                     dict(role='user', content=json.dumps(data, ensure_ascii=False))]
+        if before_send is not None:
+            before_send()
         if cloud:
             content = cloud_reply(messages)
         else:
@@ -309,10 +318,14 @@ def render_report(project_id, report, *, editable_comment=False):
     question_html = (f'<h4>Вопрос ученику</h4><ul><li><span data-suggestion-text>{escape(question)}</span>'
                      f'{action}</li></ul>' if question else '')
     feedback = ('<p role="status" data-suggestion-status></p>'
-                '<script defer src="/static/review-suggestion.js"></script>'
+                '<script defer src="/static/review-suggestion.js?v=2"></script>'
                 if editable_comment and (suggestions or question) else '')
-    files = ''.join(f'<li><a href="/project/{project_id}/attachments/{item["id"]}">{escape(item["name"])}</a>'
-                    f' · {escape(item["coverage"])}</li>' for item in report['files'])
+    files = ''
+    for item in report['files']:
+        locations = ' · '.join(escape(label) for label in item.get('locations', ()))
+        amount = f' · {item["characters"]} симв.' if item.get('characters') else ''
+        files += (f'<li><a href="/project/{project_id}/attachments/{item["id"]}">{escape(item["name"])}</a>'
+                  f' · {escape(item["coverage"])}{amount}' + (f'<br>{locations}' if locations else '') + '</li>')
     limited = report.get('limited', any(item['coverage'] != FULL_TEXT for item in report['files']))
     coverage_note = '<p><strong>Материалы прочитаны частично.</strong> Сверьте вывод с оригиналами.</p>' if limited else ''
     return (f'<p class="t-muted">{escape(report["model"])} · {format_timestamp(report["created_at"])}</p>'

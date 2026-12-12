@@ -1,5 +1,6 @@
 """Пять последовательных этапов проекта, отдельно от задач и итоговых баллов."""
 from interface import icon
+from attachment_text import OFFICE, PLAIN, RICH
 
 from html import escape
 from material_links import safe_web_url
@@ -242,6 +243,7 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
                 reselect = (f'<p>Выберите вложения заново: {names}.</p>' if names else '')
                 html += f'''<label>Файлы для сдачи<input type="file" name="attachments" multiple
                     aria-describedby="attachment-help-{number} attachment-error-{number}"
+                    data-text-types="{' '.join(sorted(OFFICE | PLAIN | {'xlsx'}))}" data-image-types="{' '.join(sorted(RICH - {'xlsx', 'pdf'}))}"
                     data-file-count="{FILE_COUNT}" data-file-limit="{FILE_SIZE}" data-total-limit="{TOTAL_SIZE}"></label>
                     <p class="work-field-hint" id="attachment-help-{number}">{LIMIT_TEXT} Файлы сохраняются при отправке.</p>
                     <p class="attachment-error error" id="attachment-error-{number}" role="alert" hidden></p>

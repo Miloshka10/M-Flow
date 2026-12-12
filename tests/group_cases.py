@@ -8,11 +8,44 @@ from unittest.mock import patch
 
 
 class LearningGroupCases:
+    def test_cloud_class_and_individual_share_one_request_and_check_consent(self):
+        import class_analysis
+        gid = self.group_create()
+        self.group_join(self.group_code(gid))
+        assignment = self.assignment_create(gid)
+        self.sign_in(3)
+        self.assertEqual(self.post(assignment, data=dict(action='link_project', project_id='2')).status_code, 302)
+        self.history_stage(project=2, result='Проверить версию')
+        self.sign_in(1)
+        path = '/teacher/review?work=stage-2-1'
+        with patch.dict(os.environ, M_FLOW_REVIEW_PROVIDER='groq', M_FLOW_GROQ_API_KEY='fake'):
+            body = self.client.get(assignment).text
+            self.assertIn('до 5 сдач', body)
+            version = re.search(r'name="history_id"\s+value="(\d+)"', body)[1]
+            form = dict(action='queue_analysis', history_id=version)
+            self.assertEqual(self.post(assignment, data=form).status_code, 400)
+            form['cloud_consent'] = '1'
+            self.assertEqual(self.post(assignment, data=dict(form, history_id=[version]*6)).status_code, 400)
+            self.assertEqual(self.post(assignment, data=form).status_code, 302)
+            self.assertIn('Отменить разбор', self.client.get(path).text)
+            self.assertEqual(self.post(path, data=dict(action='analyze', analysis_version=version, cloud_consent='1')).status_code, 302)
+            with patch('submission_analysis.analyze', return_value=dict(summary='Отчёт', files=[], checks=[],
+                       recommendation='Сверить оригинал', suggestions=[])) as run:
+                self.assertTrue(class_analysis.work_once(self.module.get_db))
+                self.assertFalse(class_analysis.work_once(self.module.get_db))
+                run.assert_called_once()
+            self.assertIn('Разбор готов', self.client.get(assignment).text)
+            self.assertIn('Сверить оригинал', self.client.get(path).text)
+
     def test_class_analysis_queue_batch_restart_and_version_change(self):
         import class_analysis
         from submission_analysis import AnalysisUnavailable
 
         gid = self.group_create()
+        empty = self.client.get(f'/groups/{gid}').text
+        self.assertIn('Создать новый код группы', empty)
+        self.assertIn('Выдать задание', empty)
+        self.assertNotIn('Поиск ученика', empty)
         path = self.assignment_create(gid)
         aid = int(path.rsplit('/', 1)[1])
         with closing(self.module.get_db()) as conn:
@@ -40,9 +73,9 @@ class LearningGroupCases:
             for _ in range(2):
                 self.assertEqual(self.post(path, data=form).status_code, 302)
             with closing(self.module.get_db()) as conn:
-                self.assertEqual(conn.execute('SELECT COUNT(*) FROM class_analysis_jobs').fetchone()[0], 30)
+                self.assertEqual(conn.execute('SELECT COUNT(*) FROM analysis_requests').fetchone()[0], 30)
                 interrupted = class_analysis.claim(conn)
-                conn.execute('UPDATE class_analysis_jobs SET expires=0 WHERE id=?', (interrupted['id'],))
+                conn.execute('UPDATE analysis_requests SET expires=0 WHERE id=?', (interrupted['id'],))
                 conn.commit()
             with patch('submission_analysis.analyze', side_effect=AnalysisUnavailable()):
                 self.assertTrue(class_analysis.work_once(self.module.get_db))
@@ -55,12 +88,12 @@ class LearningGroupCases:
                 changed.commit()
             return {'summary': 'Проверено'}
 
-        with patch('submission_analysis.analyze', side_effect=finish_while_student_resubmits):
+        with patch.dict(os.environ, M_FLOW_OLLAMA_MODEL='qwen3:4b'), patch('submission_analysis.analyze', side_effect=finish_while_student_resubmits):
             while class_analysis.work_once(self.module.get_db):
                 pass
         with closing(self.module.get_db()) as conn:
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM class_analysis_jobs WHERE state='done'").fetchone()[0], 29)
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM class_analysis_jobs WHERE state='stale'").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM analysis_requests WHERE state='done'").fetchone()[0], 29)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM analysis_requests WHERE state='stale'").fetchone()[0], 1)
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM submission_analyses').fetchone()[0], 29)
 
     def group_create(self, teacher=1, name='10А — исследовательские проекты'):
@@ -593,7 +626,7 @@ class LearningGroupCases:
             return rows
         before = old_data()
         conn = self.module.get_db()
-        classroom_tables = ('class_analysis_jobs', 'group_assignment_projects', 'group_assignments',
+        classroom_tables = ('analysis_requests', 'class_analysis_jobs', 'group_assignment_projects', 'group_assignments',
                             'learning_group_invitations', 'learning_group_members', 'learning_groups')
         for table in classroom_tables:
             conn.execute(f'DROP TABLE {table}')

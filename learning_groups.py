@@ -360,10 +360,11 @@ def render_group(conn, user, group, data, token, code=None, assignments=''):
     if group['archived']:
         body += '<p class="group-notice">Группа в архиве. Добавление участников и проектов закрыто.</p>'
     if data['teacher']:
-        body += assignments
         c = data['counts']
-        body += f'''<section class="group-stats" aria-label="Состав и выбранные проекты группы"><div><strong>{c['total']}</strong>Учеников</div><div><strong>{c['review']}</strong>Выбранные проекты на проверке</div>
-            <div><strong>{c['unlinked']}</strong>Нужно подключение</div><div><strong>{c['no_project']}</strong><a href="/groups/{gid}?view=no_project#class-roster">Без выбранного проекта группы</a></div></section>'''
+        if c['total']:
+            body += assignments
+            body += f'''<section class="group-stats" aria-label="Состав и выбранные проекты группы"><div><strong>{c['total']}</strong>Учеников</div><div><strong>{c['review']}</strong>Выбранные проекты на проверке</div>
+                <div><strong>{c['unlinked']}</strong>Нужно подключение</div><div><strong>{c['no_project']}</strong><a href="/groups/{gid}?view=no_project#class-roster">Без выбранного проекта группы</a></div></section>'''
         body += f'<details class="group-panel" {"open" if code or not c["total"] else ""}><summary data-ui-icon="link">Приглашение класса</summary><p>Один код можно передать всему классу. Он действует 7 дней, показывается только при создании. Новый код отменяет предыдущий, но сохраняет состав группы.</p><div class="group-actions">'
         if not group['archived']:
             body += form('invite', '<button data-ui-icon="plus">Создать новый код группы</button>') + form('revoke', '<button class="secondary" data-ui-icon="close">Отозвать код</button>')
@@ -377,6 +378,8 @@ def render_group(conn, user, group, data, token, code=None, assignments=''):
         if code:
             body += f'<label class="group-code">Код группы<input readonly autocomplete="off" value="{escape(code, quote=True)}"></label><p role="status">Скопируйте код сейчас. Позже можно создать новый.</p>'
         body += '</details>'
+        if not c['total']:
+            body += assignments
     else:
         selected = data['rows'][0]['project_id'] if data['rows'] else None
         projects = conn.execute('SELECT id,name FROM projects WHERE owner_id=? ORDER BY id DESC', (user['id'],)).fetchall()
@@ -419,6 +422,21 @@ def render_group(conn, user, group, data, token, code=None, assignments=''):
                 step_action = form('propose', f'<input type="hidden" name="project_id" value="{selected}"><button>Предложить сопровождение</button>')
             body += f'<section class="group-panel" aria-label="Следующий шаг проекта"><h2>{escape(step["title"])}</h2><p>{escape(step["text"])}</p>{step_action}</section>'
         body += assignments + project_settings
+    if data['teacher'] and not data['counts']['total']:
+        body += '<p id="class-roster">Ученики появятся здесь после вступления в группу.</p>'
+    else:
+        body += render_roster(data, gid, form)
+    if data['teacher']:
+        body += f'''<details class="group-panel"><summary data-ui-icon="settings">Настройки группы</summary><form method="post" class="group-form">{hidden_token(token)}<input type="hidden" name="revision" value="{revision}"><input type="hidden" name="action" value="edit">
+            <label>Название группы<input name="name" maxlength="120" required value="{escape(group['name'], quote=True)}"></label><label>Описание для учеников<textarea name="description" maxlength="600" rows="3">{escape(group['description'])}</textarea></label><button data-ui-icon="save">Сохранить настройки группы</button></form>
+            {form('restore' if group['archived'] else 'archive', '<button class="secondary" data-ui-icon="archive">' + ('Восстановить группу' if group['archived'] else 'Отправить группу в архив') + '</button>')}</details>'''
+    else:
+        body += '<details class="group-panel"><summary>Выход из группы</summary><p>Выход скроет вас из списка класса. Проект, команда, оценки, действующий руководитель и отдельные запросы сопровождения сохранятся. Запрос можно отменить в разделе «Руководство».</p>' + form('leave', '<button class="secondary" data-ui-icon="logout">Выйти из группы</button>') + '</details>'
+    return body
+
+
+def render_roster(data, gid, form):
+    body = ""
     if data['teacher']:
         options = ''.join(f'<option value="{key}" {"selected" if key == data["view"] else ""}>{label}</option>' for key, label in VIEWS.items())
         body += f'''<form method="get" class="group-filters"><label>Поиск ученика<input name="q" maxlength="100" value="{escape(data['query'], quote=True)}"></label><label>Состояние учеников<select name="view">{options}</select></label><button data-ui-icon="filter">Показать</button><a href="/groups/{gid}">Сбросить</a></form>'''
@@ -469,10 +487,4 @@ def render_group(conn, user, group, data, token, code=None, assignments=''):
             query = urlencode(dict(page=page, q=data['query'], view=data['view']))
             body += f'<a href="/groups/{gid}?{escape(query, quote=True)}">{icon("arrow-left" if page < data["page"] else "arrow")} {label}</a>'
     body += '</nav></section><p class="groups-intro">Здесь видны проекты, добавленные в группу.</p>'
-    if data['teacher']:
-        body += f'''<details class="group-panel"><summary data-ui-icon="settings">Настройки группы</summary><form method="post" class="group-form">{hidden_token(token)}<input type="hidden" name="revision" value="{revision}"><input type="hidden" name="action" value="edit">
-            <label>Название группы<input name="name" maxlength="120" required value="{escape(group['name'], quote=True)}"></label><label>Описание для учеников<textarea name="description" maxlength="600" rows="3">{escape(group['description'])}</textarea></label><button data-ui-icon="save">Сохранить настройки группы</button></form>
-            {form('restore' if group['archived'] else 'archive', '<button class="secondary" data-ui-icon="archive">' + ('Восстановить группу' if group['archived'] else 'Отправить группу в архив') + '</button>')}</details>'''
-    else:
-        body += '<details class="group-panel"><summary>Выход из группы</summary><p>Выход скроет вас из списка класса. Проект, команда, оценки, действующий руководитель и отдельные запросы сопровождения сохранятся. Запрос можно отменить в разделе «Руководство».</p>' + form('leave', '<button class="secondary" data-ui-icon="logout">Выйти из группы</button>') + '</details>'
     return body

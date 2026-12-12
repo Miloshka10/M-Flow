@@ -38,13 +38,13 @@ def status_name(status):
 
 
 def document(title, body):
-    upload_script = '<link rel="stylesheet" href="/static/stage-upload.css?v=1"><script defer src="/static/stage-upload.js?v=2"></script>' if ' data-stage-draft=' in body else ''
+    upload_script = '<link rel="stylesheet" href="/static/stage-upload.css?v=2"><script defer src="/static/stage-upload.js?v=3"></script>' if ' data-stage-draft=' in body else ''
     return (f'<!doctype html><html lang="ru" data-theme="dark"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{escape(title)} — M-Flow</title>{appearance_assets()}'
             f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}-desk2">'
             '<link rel="stylesheet" href="/static/project-list.css?v=1">'
-            '<link rel="stylesheet" href="/static/flow.css?v=3">'
+            '<link rel="stylesheet" href="/static/flow.css?v=4">'
             '<script defer src="/static/flow.js?v=1"></script>'
             '<script defer src="/static/form-guard.js?v=20261209-drafts"></script>'
             f'{upload_script}'

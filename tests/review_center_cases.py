@@ -4,6 +4,7 @@ from html import unescape
 from html.parser import HTMLParser
 from io import BytesIO
 import re
+import class_analysis
 import time
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -42,6 +43,74 @@ class CenterForms(HTMLParser):
 
 
 class ReviewCenterCases:
+    def test_analysis_cancel_during_extraction_skips_cloud_and_expired_lease_is_not_replayed(self):
+        self.history_stage(project=2, result='Условия', attachments=[(BytesIO(b'material'), 'proof.txt')])
+        self.sign_in(1)
+        path = '/teacher/review?work=stage-2-1'
+        version = self.history_rows(2)[-1]['id']
+        data = dict(action='analyze', analysis_version=str(version), cloud_consent='1')
+        def cancel_while_reading(*args):
+            with closing(self.module.get_db()) as conn:
+                class_analysis.cancel(conn, version, 1)
+            return [('', 'material')], 'Текст прочитан'
+        with patch.dict('os.environ', M_FLOW_REVIEW_PROVIDER='groq', M_FLOW_GROQ_API_KEY='fake'), \
+                patch('submission_analysis.review_passages', side_effect=cancel_while_reading), \
+                patch('submission_analysis.cloud_reply') as transport:
+            self.assertEqual(self.post(path, data=data).status_code, 302)
+            self.assertTrue(class_analysis.work_once(self.module.get_db))
+            with closing(self.module.get_db()) as conn:
+                self.assertEqual(class_analysis.state_for(conn, version, 1), 'cancelled')
+                conn.execute("UPDATE analysis_requests SET state='running',expires=0")
+                conn.commit()
+            self.assertFalse(class_analysis.work_once(self.module.get_db))
+            self.assertIn('Обработка прервалась', self.client.get(path).text)
+            transport.assert_not_called()
+
+    def test_analysis_cloud_consent_cancel_failure_retry_and_no_rebilling(self):
+        self.history_stage(project=2, result='Три измерения')
+        self.sign_in(1)
+        path = '/teacher/review?work=stage-2-1'
+        with patch.dict('os.environ', M_FLOW_REVIEW_PROVIDER='groq', M_FLOW_GROQ_API_KEY='fake'):
+            page = self.client.get(path).text
+            self.assertIn('cloud_consent', page)
+            version = re.search(r'name="analysis_version" value="([0-9]+)"', page)[1]
+            data = dict(action='analyze', analysis_version=version)
+            self.assertEqual(self.post(path, data=data).status_code, 400)
+            data['cloud_consent'] = '1'
+            for _ in range(2):
+                self.assertEqual(self.post(path, data=data).status_code, 302)
+            self.assertIn('В очереди', self.client.get(path).text)
+            status = '/teacher/review/analysis/' + version
+            self.assertEqual(self.client.get(status).json, {'state': 'queued'})
+            self.sign_in(2)
+            self.assertNotEqual(self.client.get(status).status_code, 200)
+            self.sign_in(3)
+            self.assertEqual(self.client.get(status).status_code, 403)
+            self.sign_in(1)
+            self.assertEqual(self.post(path, data=dict(data, action='cancel_analysis')).status_code, 302)
+            self.assertFalse(class_analysis.work_once(self.module.get_db))
+            self.assertEqual(self.post(path, data=data).status_code, 400)
+            def retry():
+                with closing(self.module.get_db()) as conn:
+                    conn.execute('UPDATE analysis_requests SET requested_at=0')
+                    conn.commit()
+                self.assertEqual(self.post(path, data=data).status_code, 302)
+            retry()
+            with patch('submission_analysis.analyze', side_effect=class_analysis.analysis.AnalysisUnavailable('private detail')):
+                self.assertTrue(class_analysis.work_once(self.module.get_db))
+            page = self.client.get(path).text
+            self.assertIn('Повторить разбор', page)
+            self.assertNotIn('private detail', page)
+            self.assertIn('Принять этап', page)
+            retry()
+            report = dict(summary='Обзор', checks=[], suggestions=[], files=[], recommendation='Сверить')
+            with patch('submission_analysis.analyze', return_value=report) as run:
+                self.assertTrue(class_analysis.work_once(self.module.get_db))
+                self.assertEqual(self.post(path, data=data).status_code, 302)
+                self.assertFalse(class_analysis.work_once(self.module.get_db))
+                run.assert_called_once()
+            self.assertIn('Обзор', self.client.get(path).text)
+
     def test_submission_analysis_keeps_a_private_report_on_the_exact_version(self):
         self.assertEqual(self.history_stage(project=2, result='Отчёт приложен',
             attachments=[(BytesIO(b'reading: 22'), 'measure.txt')]).status_code, 302)
@@ -60,6 +129,8 @@ class ReviewCenterCases:
             posted = self.post(path, data=dict(action='analyze', analysis_version=version))
             self.assertEqual(posted.status_code, 302)
             self.assertIn('#submission-analysis', posted.location)
+            run.assert_not_called()
+            self.assertTrue(class_analysis.work_once(self.module.get_db))
             _, snapshot, files, *_ = run.call_args.args
             self.assertEqual(snapshot['result'], 'Отчёт приложен')
             self.assertEqual(files[0][1:], ('measure.txt', b'reading: 22'))
@@ -95,7 +166,10 @@ class ReviewCenterCases:
         with patch.dict('os.environ', {'M_FLOW_OLLAMA_MODEL': 'qwen3:8b'}), \
                 patch('submission_analysis.analyze', side_effect=model_finishes_after_the_decision):
             version = re.search(r'name="analysis_version" value="([0-9]+)"', self.client.get(path).text)[1]
-            self.assertEqual(self.post(path, data=dict(action='analyze', analysis_version=version)).status_code, 409)
+            self.assertEqual(self.post(path, data=dict(action='analyze', analysis_version=version)).status_code, 302)
+            self.assertTrue(class_analysis.work_once(self.module.get_db))
+            with closing(self.module.get_db()) as conn:
+                self.assertEqual(conn.execute('SELECT state FROM analysis_requests').fetchone()[0], 'stale')
         with closing(self.module.get_db()) as conn:
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM submission_analyses').fetchone()[0], 0)
 

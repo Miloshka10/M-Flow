@@ -84,15 +84,15 @@ def stage_feedback_url(project_id, number, decision_id):
 def project_navigation(project_id, active='overview'):
     base = f'/project/{project_id}'
     links = [('overview', base, 'Обзор'), ('tasks', base + '/stages', 'Работа над проектом'), ('team', base + '/team', 'Команда'),
-             ('finish', base + '/preparation', 'Защита и результат'), ('history', base + '/history', 'История')]
+             ('finish', base + '/finish', 'Защита и результат'), ('history', base + '/history', 'История')]
     section = 'finish' if active in ('preparation', 'defense', 'assessment', 'passport') else 'tasks' if active == 'stages' else 'overview' if active == 'criteria' else active
     nav = '<nav class="project-navigation" aria-label="Разделы проекта">' + ''.join(
         f'<a href="{href}" data-project-tab="{key}"' + (' aria-current="page"' if key == section else '')
         + f'>{icon("video" if key == "finish" else key)}<span>{label}</span></a>' for key, href, label in links)
     nav += '</nav>'
     if section == 'finish':
-        finish_icons = {'passport': 'document', 'preparation': 'tasks', 'defense': 'video', 'assessment': 'assessment'}
+        finish_icons = {'finish': 'overview', 'passport': 'document', 'preparation': 'tasks', 'defense': 'video', 'assessment': 'assessment'}
         nav += '<nav class="ui-finish-navigation" aria-label="Завершение проекта">' + ''.join(
             f'<a href="{base}/{key}"' + (' aria-current="page"' if active == key else '') + f'>{icon(finish_icons[key])}{label}</a>'
-            for key,label in [('passport','Паспорт проекта'),('preparation','Подготовка'),('defense','Видеозащита'),('assessment','Оценивание')]) + '</nav>'
+            for key,label in [('finish','Сводка'),('passport','Паспорт проекта'),('preparation','Подготовка'),('defense','Видеозащита'),('assessment','Оценивание')]) + '</nav>'
     return nav

@@ -1,6 +1,7 @@
 """Versioned evidence and the defense passport on SQLite and PostgreSQL."""
 from contextlib import closing
 from io import BytesIO
+import class_analysis
 import re
 from unittest.mock import patch
 
@@ -140,6 +141,8 @@ class ProjectCriteriaCases:
         with patch.dict('os.environ', M_FLOW_OLLAMA_MODEL='mflow-qwen3:4b'), \
                 patch('submission_analysis.analyze', return_value=report) as model:
             self.assertEqual(self.post(path, data=dict(action='analyze', analysis_version=str(version))).status_code, 302)
+            model.assert_not_called()
+            self.assertTrue(class_analysis.work_once(self.module.get_db))
         model.assert_called_once()
         self.assertEqual(model.call_args.kwargs['stage_criteria'], (title,))
         fields = self.client.get(path).text.split('class="rc-decision"', 1)[1]

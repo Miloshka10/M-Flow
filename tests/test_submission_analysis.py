@@ -121,7 +121,9 @@ class SubmissionAnalysisTests(TestCase):
             transport.return_value.getresponse.return_value = response
             self.assertFalse(submission_analysis.configured_model())
             report = submission_analysis.analyze(submission_analysis.review_model(),
-                {'result': '22 °C', 'teacher_comment': ''}, [], 'Тема', 'Проверить замер', None)
+                {'result': '22 °C', 'teacher_comment': ''}, [(5, 'private-name.txt', b'abc')], 'Тема', 'Проверить замер', None)
+            self.assertNotIn('private-name', str(json.loads(transport.return_value.request.call_args.args[2])))
+            self.assertEqual(report['files'][0]['characters'], 3)
             self.assertEqual(report['checks'][0]['status'], 'found')
             self.assertEqual(json.loads(transport.return_value.request.call_args.args[2])['model'], 'openai/gpt-oss-120b')
             response.status = 429
