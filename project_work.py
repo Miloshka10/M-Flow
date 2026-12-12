@@ -92,4 +92,4 @@ def render_project_work(pid, user, owner, members, stages, defense, assessments,
         <div class="pw-tools" data-work-tools {'hidden' if not all_tasks else ''}>{filters}<details class="work-task-scope"><summary>Задачи во всём проекте</summary><p class="board-filter-summary">Показано {len(tasks)} из {len(all_tasks)} задач во всём проекте. Выберите нужный этап выше.</p></details>{'<p role="status">Нет задач по выбранным условиям. Измените фильтры или нажмите «Сбросить».</p>' if not tasks and all_tasks else ''}</div>
         {create}<p id="board-status" role="status" aria-live="polite" hidden></p>{''.join(panels)}{unassigned}
         <div class="pw-finish"><div><h3>Видеозащита и итоговая оценка</h3><p>Отдельный шаг завершения. Доступен на любом этапе.</p></div>
-        <a class="action-link" href="{base}/preparation">Защита и результат {icon('arrow')}</a></div>''', selected
+        <a class="action-link" href="{base}/finish">Защита и результат {icon('arrow')}</a></div>''', selected
