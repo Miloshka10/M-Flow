@@ -1,4 +1,5 @@
 import importlib.util
+from contextlib import closing
 import os
 from pathlib import Path
 import tempfile
@@ -545,6 +546,35 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
         self.assertIn('After the week', section.split('class="student-week-later"')[1])
         self.assertEqual(self.database_snapshot(), before)
 
+    def test_personal_plan_limits_tasks_and_keeps_scope_on_next_page(self):
+        self.seed_deadline_cases()
+        self.assertEqual(self.client.get('/plan').status_code, 302)
+        self.sign_in(1)
+        self.assertEqual(self.client.get('/plan').status_code, 403)
+        self.sign_in(3)
+        with closing(self.module.get_db()) as conn:
+            conn.executemany("INSERT INTO tasks(id,project_id,title,deadline,assignee_id,stage_number) VALUES(?,2,?,'2026-10-13',3,1)",
+                             [(100+n, f'Измерение {n}') for n in range(15)])
+            conn.commit()
+        before = self.database_snapshot()
+        with patch.object(self.module, 'business_today', return_value=date(2026, 10, 13)):
+            home = self.client.get('/').text
+            self.assertIn('href="/plan?when=2026-10-13"', home)
+            plan = self.client.get('/plan?when=week').text
+            self.assertIn('&lt;b&gt;Due today&lt;/b&gt;', plan)
+            for title in ('Someone else task', 'Private dated task', 'Done past'):
+                self.assertNotIn('class="plan-row"', self.client.get('/plan', query_string={'q': title}).text)
+            self.assertIn('Due tomorrow', self.client.get('/plan?when=2026-10-14').text)
+            self.assertNotIn('Due tomorrow', self.client.get('/plan?when=2026-10-14&mine=1').text)
+            first = self.client.get('/plan?when=2026-10-13&mine=1&q=измерение').text
+            self.assertIn('when=2026-10-13&amp;page=2#plan-list', first)
+            self.assertEqual(first.count('class="plan-row"'), 12)
+            last = self.client.get('/plan?when=2026-10-13&mine=1&q=измерение&page=2').text
+            self.assertEqual(last.count('class="plan-row"'), 3)
+            self.assertIn('/project/2?view_stage=1#task-114', last)
+            self.assertNotIn('Измерение 14', first)
+        self.assertEqual(self.database_snapshot(), before)
+
     def test_deadline_empty_home_and_bounded_queries_for_many_projects(self):
         self.sign_in(3)
         conn = self.module.get_db()
@@ -619,7 +649,6 @@ class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCas
             self.assertIn('Завершено · 01.10.2026', done_card)
 
     def notification_rows(self):
-        from contextlib import closing
         with closing(self.module.get_db()) as conn:
             return [dict(row) for row in conn.execute('SELECT * FROM notifications ORDER BY id')]
 

@@ -352,7 +352,7 @@ class NavigationCases:
             def handle_starttag(self, tag, attrs):
                 if tag == 'a': self.items.append(dict(attrs))
         for uid, expected, target in (
-            (3, ['home','projects','groups','results','team'], '/?project=2#my-projects'),
+            (3, ['home','plan','projects','groups','results','team'], '/?project=2#my-projects'),
             (1, ['home','review','projects','groups','supervision'], '/teacher#teacher-projects')):
             self.sign_in(uid)
             page = self.client.get('/project/2').text
