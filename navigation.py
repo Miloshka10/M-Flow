@@ -34,6 +34,11 @@ def paginate_projects(projects, raw_page):
     return projects[start:start + size], page, pages
 
 
+def task_url(task):
+    stage = f"?view_stage={task['stage_number']}" if task.get('stage_number') else ''
+    return f"/project/{task['project_id']}{stage}#task-{task['id']}"
+
+
 def project_list_url(role, project_id=None):
     if role == 'teacher':
         return '/teacher#teacher-projects'

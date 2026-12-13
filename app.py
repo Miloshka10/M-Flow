@@ -49,6 +49,7 @@ from learning_groups import (initialize_groups, create_group, preview_code as pr
                              join_group, change_group, own_groups, group_for, roster,
                              render_groups, render_group, GROUPS_PAGE_SIZE)
 from teacher_queue import WORK_KINDS, WORK_SORTS, matches_focus, project_matches, queue_page, render_queue
+from student_plan import load_plan, render_plan
 from dashboard_view import PROJECT_STATES, home_project_url, student_dashboard
 from design_suite import cabinet_shortcuts
 import group_assignments as assignments
@@ -654,7 +655,7 @@ def get_projects(with_counts=False, *, connection=None, today=None, limit=None):
             today = today or business_today()
             projects = [dict(row, deadlines=[]) for row in projects]
             by_id = {row['id']: row for row in projects}
-            dated_tasks = conn.execute("""SELECT t.id,t.project_id,t.title,t.status,t.deadline,t.assignee_id
+            dated_tasks = conn.execute("""SELECT t.id,t.project_id,t.title,t.status,t.deadline,t.assignee_id,t.stage_number
                 FROM tasks t JOIN projects p ON p.id=t.project_id
                 WHERE t.status!='done' AND t.deadline IS NOT NULL AND t.deadline!=''
                 AND (p.owner_id=? OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=?))""",
@@ -1482,6 +1483,21 @@ def logout():
 # MAIN PAGE
 # =========================================================
 
+@app.get('/plan')
+@login_required
+def student_plan():
+    user = get_current_user()
+    if user['role'] != 'student':
+        return render_error_page('Нет доступа', 'Личный план доступен ученикам.', 403)
+    today = business_today()
+    with closing(get_db()) as conn:
+        tasks = load_plan(conn, user['id'], today)
+        feed = notification_feed(conn, user['id'], bell=True)
+    return render_page(PAGE_STYLE + '<link rel="stylesheet" href="/static/plan.css?v=1">'
+                       + '<div class="container">' + render_header(user, feed)
+                       + render_plan(tasks, request.args, today) + '</div>')
+
+
 @app.route("/")
 @login_required
 def index():
@@ -1523,7 +1539,7 @@ def index():
     messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(message)}</div>'
                        for category, message in get_flashed_messages(with_categories=True))
     return render_page(PAGE_STYLE + '<link rel="stylesheet" href="/static/student-results.css?v=20261015">'
-                       + '<link rel="stylesheet" href="/static/student-home.css?v=20261211">'
+                       + '<link rel="stylesheet" href="/static/student-home.css?v=20261213">'
                        + '<link rel="stylesheet" href="/static/project-list.css?v=1">'
                        + student_dashboard(projects, csrf_token(), header, messages, results, focus,
                                            any(key.startswith("result_") for key in request.args), groups=groups,

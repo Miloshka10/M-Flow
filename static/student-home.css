@@ -251,3 +251,7 @@ html body.mf-v2 .student-finish-links .btn { margin: 0; }
 }
 
 html body.mf-v2 .student-home-focus .student-home-feedback p { font-size:15px; line-height:1.55; }
+
+.flow-planner .week-heading {display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-bottom:16px;}
+html body.mf-v2 .flow-planner .week-heading #upcoming-title {margin:0;}
+.flow-planner .week-heading a,.flow-planner .student-home-note a {display:inline-flex;align-items:center;gap:6px;color:var(--flow-accent);font-weight:600;min-height:36px;}

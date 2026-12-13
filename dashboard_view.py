@@ -9,7 +9,7 @@ from design_suite import stage_track
 from grading import MAX_SCORE, load_scores, summarize
 from project_stages import stage_needs_revision
 from project_work import SHORT_NAMES
-from navigation import page_links, paginate_projects, project_step_url, stage_editor_url
+from navigation import task_url, page_links, paginate_projects, project_step_url, stage_editor_url
 
 
 PROJECT_STATES = {
@@ -25,12 +25,12 @@ def home_project_url(project_id):
     return f'/?project={project_id}#home-project'
 
 
-def render_due_tasks(rows):
+def render_due_tasks(rows, period):
     visible = ''.join(
-        f'''<li><a href="/project/{project['id']}#task-{task['id']}"><span><strong>{escape(task['title'])}</strong>
+        f'''<li><a href="{task_url(task)}"><span><strong>{escape(task['title'])}</strong>
         <small>{escape(project['name'])}</small></span><span class="due-label {task['deadline_info']['css']}">
         {escape(deadline_text(task['deadline_info']))}</span></a></li>''' for project, task in rows[:6])
-    count = f'<p class="student-home-note">Показано 6 из {len(rows)} задач.</p>' if len(rows) > 6 else ''
+    count = f'<p class="student-home-note">Показано 6 из {len(rows)} задач. <a href="/plan?when={period}">Открыть все {icon("arrow")}</a></p>' if len(rows) > 6 else ''
     return f'<ul class="upcoming-list">{visible}</ul>{count}'
 
 
@@ -56,7 +56,7 @@ def render_week(projects, today):
         target = f'student-week-{offset}'
         count = len(rows)
         label = f'{weekday}, {date:%d.%m} · задач: {count}' + (' · сегодня' if not offset else '')
-        tasks = render_due_tasks(rows) if rows else '<p class="student-home-note">На этот день задач нет.</p>' if upcoming else ''
+        tasks = render_due_tasks(rows, date.isoformat()) if rows else '<p class="student-home-note">На этот день задач нет.</p>' if upcoming else ''
         week.append(f'''<input class="student-week-choice" type="radio" id="{target}" name="home-week-day"
             value="{date:%Y-%m-%d}" aria-label="{label}" aria-controls="{target}-tasks"
             {'checked' if offset == selected else ''}>
@@ -64,10 +64,11 @@ def render_week(projects, today):
                 <span>{weekday}</span><strong>{date.day}</strong>{f'<small>{count}</small>' if count else ''}
             </label>
             <div class="student-week-panel" id="{target}-tasks">{f'<h4>{weekday}, {date:%d.%m}</h4>{tasks}' if tasks else ''}</div>''')
-    late = f'<div class="student-week-overdue"><h4>Просрочено <small>{len(overdue)}</small></h4>{render_due_tasks(overdue)}</div>' if overdue else ''
-    future = f'<details class="student-week-later"><summary>После этой недели · {len(later)}</summary>{render_due_tasks(later)}</details>' if later else ''
+    late = f'<div class="student-week-overdue"><h4>Просрочено <small>{len(overdue)}</small></h4>{render_due_tasks(overdue, 'overdue')}</div>' if overdue else ''
+    future = f'<details class="student-week-later"><summary>После этой недели · {len(later)}</summary>{render_due_tasks(later, 'later')}</details>' if later else ''
     empty = '<p class="student-home-note">Нет незавершённых задач со сроками.</p>' if not upcoming else ''
-    return f'''<section aria-labelledby="upcoming-title"><h3 id="upcoming-title">{icon('calendar')} Ближайшие 7 дней</h3>
+    return f'''<section aria-labelledby="upcoming-title"><div class="week-heading"><h3 id="upcoming-title">{icon('calendar')} Ближайшие 7 дней</h3>
+        <a href="/plan">Мой план {icon('arrow')}</a></div>
         {late}{empty}<div class="student-week" role="group" aria-label="Дни недели">{''.join(week)}</div>
         {future}</section>'''
 
