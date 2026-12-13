@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from deadlines import MOSCOW
 
-WORK_KINDS = {'all': 'Все работы', 'stage': 'Этапы', 'defense': 'Видеозащиты', 'report': 'Отчёты — информация'}
+WORK_KINDS = {'all': 'Все работы', 'repeat': 'Повторные сдачи', 'stage': 'Этапы', 'defense': 'Видеозащиты', 'report': 'Отчёты — информация'}
 WORK_SORTS = {'oldest': 'Сначала ранние', 'newest': 'Сначала новые'}
 PAGE_SIZE = 20
 
@@ -39,7 +39,9 @@ def entries(project):
     if defense.get('revision') and defense['state'] == 'submitted':
         yield dict(common, key=f'defense-{pid}', kind='defense', title='Видеозащита',
                    author=defense.get('author_name'), sent=defense.get('updated_at'), revision=defense['revision'],
-                   requires_decision=True, href=f'/project/{pid}/defense', action='Проверить видеозащиту', body='')
+                   requires_decision=True, href=f'/project/{pid}/defense',
+                   previous_decision=bool(defense.get('reviewer_id')), history_href=f'/project/{pid}/history?work=defense',
+                   action='Проверить видеозащиту', body='')
     for entry in project['reports']:
         report = entry['report']
         yield dict(common, key=f'report-{pid}-{report["id"]}', kind='report',
@@ -59,9 +61,15 @@ def project_matches(project, query):
             or any(matches_query(item, query) for item in entries(project)))
 
 
+def repeat_submission(item):
+    """A saved draft increments revision too. Only an earlier decision marks a resubmission."""
+    return bool(item.get('previous_decision'))
+
+
 def queue_page(projects, kind='all', sort='oldest', page=1, query='', *, locate=None):
     items = [item for p in projects for item in entries(p)
-             if (kind == 'all' or item['kind'] == kind) and matches_query(item, query)]
+             if (kind == 'all' or item['kind'] == kind or kind == 'repeat' and repeat_submission(item))
+             and matches_query(item, query)]
     for item in items:
         item['date'] = sent_date(item['sent'])
 
@@ -85,7 +93,11 @@ def queue_page(projects, kind='all', sort='oldest', page=1, query='', *, locate=
             following = items[(position + 1) % total]['key']
     page = min(max(1, page), pages)
     start = (page - 1) * PAGE_SIZE
+    selected = position if locate else (start if total else None)
+    previous_key = items[selected - 1]['key'] if selected else None
+    next_key = items[selected + 1]['key'] if selected is not None and selected + 1 < total else None
     return dict(items=items[start:start + PAGE_SIZE], total=total, page=page, pages=pages,
+                position=selected, previous_key=previous_key, next_key=next_key,
                 decisions=sum(i['requires_decision'] for i in items), start=start, following=following)
 
 
@@ -96,6 +108,8 @@ def queue_url(params, page):
 
 
 def matches_focus(project, focus):
+    if focus == 'revision':
+        return project['needs_revision']
     if focus == 'review':
         return project['needs_review']
     if focus == 'done':
@@ -106,10 +120,7 @@ def matches_focus(project, focus):
 
 
 def render_queue(result, params, has_projects=True):
-    html = (f'<p class="t-muted">Найдено работ: {result["total"]} · Требуется решение: {result["decisions"]}.</p><details class="ui-queue-note"><summary>Как устроена очередь</summary><p class="t-muted">'
-            'Сначала результаты для решения, затем информационные отчёты; сортировка по дате внутри групп.</p>'
-            '<p class="t-muted">Отчёты: последний по каждой задаче, без статуса проверки. '
-            'Прочтение уведомления не означает проверку результата. Даты: Москва (UTC+3).</p></details>')
+    html = ''
     scope = {k: v for k, v in params.items() if k in ('q', 'kind', 'sort', 'project', 'focus')
              and v not in ('', None) and not (k in ('kind', 'focus') and v == 'all')}
     previous_group = None
@@ -117,30 +128,32 @@ def render_queue(result, params, has_projects=True):
     for item in result['items']:
         group = 'Требуется решение' if item['requires_decision'] else 'Отчёты — информация'
         if group != previous_group:
-            html += f'<h3>{group}</h3>'
+            if not item['requires_decision']:
+                html += f'<h3>{group}</h3>'
             previous_group = group
         date = item['date']
         try:
             local = date.astimezone(MOSCOW) if date else None
         except OverflowError:
             local = None
-        date_html = (f'<time datetime="{date.isoformat()}">Отправлено: {local:%d.%m.%Y %H:%M} МСК</time>'
+        date_html = (f'<time datetime="{date.isoformat()}">{local:%d.%m.%Y %H:%M} МСК</time>'
                      if local else 'Дата отправки не указана')
         label = {'stage': 'Этап ожидает проверки', 'defense': 'Видеозащита ожидает проверки',
                  'report': 'Информационный отчёт · решение не требуется'}[item['kind']]
+        if repeat_submission(item):
+            label = 'Повторная сдача' if item['kind'] == 'stage' else 'Повторная видеозащита'
         author = escape(item['author'] or 'не указан')
         team = f'<p class="t-muted">Команда: {escape(item["team"])}</p>' if item['team'] else ''
         body = f'<p class="teacher-queue-body">{escape(item["body"])}</p>' if item['body'] else ''
         material = (f'<details class="ds-queue-material"><summary>{"Отчёт и команда" if item["kind"] == "report" else "Команда проекта"}</summary>{team}{body}</details>'
                     if team or body else '')
         href = center_url(scope, item['key'], detail=True) if item['requires_decision'] else item['href']
-        previous = '<p class="work-previous-decision">Есть предыдущее решение</p>' if item.get('previous_decision') else ''
-        history = (f'<a class="action-link work-review-history" href="{item["history_href"]}">История этапа</a>'
+        history = (f'<a class="action-link work-review-history" href="{item["history_href"]}" title="Есть предыдущее решение">{icon("history")} История</a>'
                    if item.get('previous_decision') else '')
         html += f'''<article class="teacher-attention-item teacher-queue-item" data-work-kind="{item['kind']}"
-            data-work-key="{item['key']}"><span class="v3-submission-mark" aria-hidden="true">{icon('video' if item['kind'] == 'defense' else 'review')}</span>
-            <div class="v3-submission-main"><strong class="v3-submission-label">{label}</strong><h4>{escape(item['project_name'])}</h4><small class="queue-code">MFL-{item['project_id']:03}</small>
-            <p class="v3-submission-type">{escape(item['title'])}</p><p class="t-muted">Автор: {author}</p>{previous}{material}</div>
+            data-repeat="{int(repeat_submission(item))}" data-work-key="{item['key']}"><span class="v3-submission-mark" aria-hidden="true">{icon('return' if repeat_submission(item) else 'video' if item['kind'] == 'defense' else 'review')}</span>
+            <div class="v3-submission-main"><div class="queue-byline"><strong class="v3-submission-label">{label}</strong><small class="queue-code">MFL-{item['project_id']:03}</small></div><h4>{escape(item['project_name'])}</h4>
+            <p class="v3-submission-type">{escape(item['title'])}</p><p class="t-muted">Автор: {author}</p>{material}</div>
             <div class="v3-submission-side"><p class="t-muted">{date_html}</p>
             <a class="{'btn' if item['key'] == first_decision else 'action-link'}" href="{escape(href, quote=True)}">{item['action']} {icon('arrow')}</a>{history}</div></article>'''
     if not result['items']:

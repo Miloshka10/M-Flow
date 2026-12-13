@@ -47,7 +47,7 @@ def document(title, body):
             '<link rel="stylesheet" href="/static/project-list.css?v=1">'
             '<link rel="stylesheet" href="/static/flow.css?v=6">'
             '<script defer src="/static/flow.js?v=1"></script>'
-            '<script defer src="/static/form-guard.js?v=20261209-drafts"></script>'
+            '<script defer src="/static/form-guard.js?v=2"></script>'
             f'{upload_script}<link rel="stylesheet" href="/static/studio.css?v=1">'
             f'<script type="module" src="/static/linear-ui.js?v={SCRIPT_VERSION}"></script></head>'
             f'<body data-linear-view><a class="skip-link" href="#linear-main">Перейти к содержанию</a>{body}</body></html>')

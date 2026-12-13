@@ -8,6 +8,35 @@ from unittest.mock import patch
 
 
 class LearningGroupCases:
+    def test_cabinet_counts_each_linked_project_once_and_requires_independent_access(self):
+        group = self.group_create()
+        self.group_join(self.group_code(group))
+        with closing(self.module.get_db()) as conn:
+            conn.execute('UPDATE learning_group_members SET project_id=2 WHERE group_id=? AND student_id=3', (group,))
+            conn.commit()
+        assignment = self.assignment_create(group)
+        self.sign_in(3)
+        self.assertEqual(self.post(assignment, data=dict(action='link_project', project_id='2')).status_code, 302)
+        self.history_stage(project=2, result='Сдача привязана к классу и заданию')
+        self.sign_in(1)
+        before = self.database_snapshot()
+        cabinet = self.client.get('/teacher').text
+        self.assertIn(f'href="/teacher/review?group={group}"', cabinet)
+        self.assertIn('Проверить · 1', cabinet)
+        self.assertNotIn('Проверить · 2', cabinet)
+        self.assertEqual(before, self.database_snapshot())
+        self.sign_in(2)
+        self.assertNotIn(f'href="/teacher/review?group={group}"', self.client.get('/teacher').text)
+        self.assertEqual(self.client.get(f'/teacher/review?group={group}').status_code, 403)
+        with closing(self.module.get_db()) as conn:
+            conn.execute('DELETE FROM project_members WHERE project_id=2 AND user_id=1')
+            conn.commit()
+        self.sign_in(1)
+        cabinet = self.client.get('/teacher').text
+        self.assertIn(f'href="/groups/{group}"', cabinet)
+        self.assertNotIn(f'href="/teacher/review?group={group}"', cabinet)
+        self.assertNotIn('Observed project', cabinet)
+
     def test_cloud_class_and_individual_share_one_request_and_check_consent(self):
         import class_analysis
         gid = self.group_create()

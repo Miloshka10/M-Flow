@@ -143,6 +143,37 @@ def classroom_return_url(context):
     return f'/groups/{group_id}/assignments/{assignment["id"]}' + (f'?{query}' if query else '') + '#class-progress'
 
 
+def cabinet_groups(conn, teacher_id, projects, limit=3):
+    """Count only independently visible work, even when a class also has private projects."""
+    accessible = {p['id']: p for p in projects}
+    groups = {}
+    # Reuse the same ownership checks as classroom_project_scope. One project
+    # linked to two assignments, or also on the roster, counts only once per class.
+    rows = conn.execute(f"""WITH recent AS (
+            SELECT id,name FROM learning_groups WHERE teacher_id=? AND archived=0
+            ORDER BY id DESC LIMIT ?
+        ), links AS (
+            SELECT a.group_id,a.project_id FROM ({VALID_LINKS}) a JOIN recent c ON c.id=a.group_id
+            UNION SELECT m.group_id,p.id FROM learning_group_members m JOIN recent c ON c.id=m.group_id
+                JOIN projects p ON p.id=m.project_id AND p.owner_id=m.student_id
+        ), sizes AS (
+            SELECT m.group_id,COUNT(*) AS members FROM learning_group_members m
+                JOIN recent c ON c.id=m.group_id GROUP BY m.group_id
+        )
+        SELECT c.id,c.name,COALESCE(s.members,0) AS members,l.project_id
+        FROM recent c LEFT JOIN sizes s ON s.group_id=c.id LEFT JOIN links l ON l.group_id=c.id
+        ORDER BY c.id DESC""", (teacher_id, limit))
+    for row in rows:
+        group = groups.setdefault(row['id'], dict(id=row['id'], name=row['name'], members=row['members'],
+                                                   pending=0, returned=0, overdue=0))
+        project = accessible.get(row['project_id'])
+        if project:
+            group['pending'] += project['pending_count']
+            group['returned'] += project['needs_revision']
+            group['overdue'] += project['counts']['overdue']
+    return list(groups.values())
+
+
 def classroom_project_scope(context):
     group_id = context['group']['id']
     assignment = context['assignment']

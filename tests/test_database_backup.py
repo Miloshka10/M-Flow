@@ -315,8 +315,10 @@ class DatabaseBackupTests(unittest.TestCase):
         paths = ["database.db", "data.sqlite3-wal", "data.sqlite3-shm", "private.bak",
                  "private.backup", "private.dump", "backups/data.zip", "private-backups/data.json",
                  "restore-check/data.sql", ".mflow-snapshot-test.sqlite3"]
+        # Windows can lose empty values in the native environment after
+        # patch.dict(clear=True). Keep Git's indexed config pairs together.
         result = subprocess.run(["git", "check-ignore", "--stdin", "-z"], input=("\0".join(paths) + "\0").encode(),
-                                cwd=ROOT, capture_output=True, timeout=10)
+                                cwd=ROOT, env=dict(os.environ), capture_output=True, timeout=10)
         self.assertEqual(result.returncode, 0)
         self.assertEqual(set(result.stdout.decode().rstrip("\0").split("\0")), set(paths))
 
