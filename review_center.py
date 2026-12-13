@@ -8,6 +8,7 @@ from difflib import SequenceMatcher
 import class_analysis
 from submission_analysis import CLOUD_MODEL
 from html import escape
+from hashlib import sha256
 import json
 import re
 import time
@@ -23,10 +24,10 @@ from material_notes import link as material_note_url, open_stage_notes
 from teacher_overview import visible_teacher_projects
 from submission_attachments import attachment_metadata, render_attachments
 from submission_analysis import render_report
-from teacher_queue import entries, matches_query, queue_page, sent_date
+from teacher_queue import WORK_KINDS, WORK_SORTS, entries, matches_query, queue_page, repeat_submission, sent_date
 
-KINDS = {'all': 'Все на проверке', 'stage': 'Этапы', 'defense': 'Видеозащиты', 'report': 'Отчёты — информация'}
-SORTS = {'oldest': 'Сначала ранние', 'newest': 'Сначала новые'}
+KINDS = dict(WORK_KINDS, all='Все на проверке')
+SORTS = WORK_SORTS
 WORK_KEY = re.compile(r'(?:stage-([1-9][0-9]{0,18})-([1-5])|defense-([1-9][0-9]{0,18})|report-([1-9][0-9]{0,18})-([1-9][0-9]{0,18}))\Z')
 
 
@@ -134,16 +135,19 @@ def material(url, label):
 def render_inbox(result, params, selected, explicit, reset, messages=''):
     html = f'<aside class="rc-inbox" id="review-inbox" tabindex="-1" aria-labelledby="inbox-title" data-mobile-hidden="{str(explicit).lower()}">{messages if not explicit else ""}<div class="rc-inbox-head"><h2 id="inbox-title">{"Отчёты" if params["kind"] == "report" else "Ждут решения"}</h2><span>{result["total"]}</span></div>'
     if not result['items']:
-        html += '<div class="rc-empty">' + icon('check') + f'<h3>Здесь пока нет работ</h3><p>Новые сдачи появятся после отправки учениками.</p><a class="action-link" href="{reset}">Сбросить фильтры</a></div>'
+        filtered = params.get('kind') != 'all' or params.get('q') or params.get('project') or params.get('focus')
+        empty = ('<h3>Нет работ по фильтру</h3>' + f'<a class="action-link" href="{reset}">Все работы</a>'
+                 if filtered else '<h3>Здесь пока нет работ</h3><p>Новые сдачи появятся после отправки учениками.</p>')
+        html += '<div class="rc-empty">' + icon('check') + empty + '</div>'
     html += '<ul class="rc-list">'
     for item in result['items']:
         meta = item.get('submission')
-        repeat = meta and meta['attempt'] > 1
+        repeat = repeat_submission(item)
         badge = 'Отчёт' if item['kind'] == 'report' else 'Повторная сдача' if repeat else 'Видеозащита' if item['kind'] == 'defense' else 'Этап'
         date = meta['recorded_at'] if meta else item['sent']
         wait = (wait_label(date) if meta else 'Время отправки неизвестно') if item['requires_decision'] else 'Решение не требуется'
         href = escape(center_url(params, item['key'], detail=True), quote=True)
-        html += f'''<li><a class="rc-work" data-work-key="{item['key']}" href="{href}" {('aria-current="true"' if selected and selected['key'] == item['key'] else '')}>
+        html += f'''<li><a class="rc-work" data-repeat="{int(repeat)}" data-work-key="{item['key']}" href="{href}" {('aria-current="true"' if selected and selected['key'] == item['key'] else '')}>
             <strong class="rc-work-project">{escape(item['project_name'])}</strong>
             <span class="rc-work-top"><span class="rc-badge">{badge}</span><span class="rc-wait">{wait}</span></span>
             <span class="rc-work-title">{escape(item['title'])}</span>
@@ -181,7 +185,7 @@ def render_analysis(item, context, params, token, *, editable_comment):
             <form method="post" action="{action}">{fields}
             {resume}<button class="secondary" name="action" value="cancel_analysis">Отменить разбор</button></form>
             <small>Можно принять решение сейчас. Уже отправленный запрос отозвать нельзя.</small>
-            <script defer src="/static/review-suggestion.js?v=2"></script><script defer src="/static/analysis-status.js?v=1"></script>'''
+            <script defer src="/static/review-suggestion.js?v=2"></script><script defer src="/static/analysis-status.js?v=2"></script>'''
     elif not report and model:
         retry = state in ('failed', 'stale', 'cancelled', 'interrupted')
         if retry:
@@ -191,12 +195,13 @@ def render_analysis(item, context, params, token, *, editable_comment):
             <button class="secondary" name="action" value="analyze">{"Повторить разбор" if retry else "Запустить ИИ-разбор"}</button>
             </form>'''
     elif not report and not error:
-        form = '<p>ИИ на сервере не настроен. Вы можете проверить файлы вручную.</p>'
+        return ('<details class="rc-analysis-off" id="submission-analysis"><summary>ИИ-разбор недоступен</summary>'
+                '<p class="rc-hint">ИИ на сервере не настроен. Материалы можно проверить вручную.</p></details>')
     feedback = f'<p role="alert">{escape(error)}</p>' if error else ''
     output = render_report(item['project_id'], report, editable_comment=editable_comment) if report else ''
     return f'''<section class="rc-section rc-analysis" id="submission-analysis" data-version-id="{version}" aria-labelledby="analysis-title">
         <h3 id="analysis-title">ИИ-разбор сдачи</h3>
-        <p class="rc-hint">ИИ анализирует материалы. Решение принимает учитель.</p>
+        <p class="rc-hint">Рекомендации видны только вам. Окончательное решение за вами.</p>
         {form}{feedback}{output}
         <a href="/static/teacher-review-demo.zip" download>Скачать пример для проверки (ZIP)</a></section>'''
 
@@ -215,8 +220,29 @@ def compare_descriptions(before, after):
     return ''.join(left) or empty, ''.join(right) or empty
 
 
+def comment_scope(token, key, revision):
+    """Opaque tab draft identifier bound to this session and this exact decision."""
+    return sha256(f'review:{token}:{key}:{revision}'.encode()).hexdigest()[:32]
+
+
+def review_navigation(result, params):
+    back = f'<a class="action-link rc-mobile-back" href="{escape(center_url(params), quote=True)}#review-inbox">{icon("arrow-left")} К списку работ</a>'
+    position = result.get('position')
+    if position is None or result['total'] < 2:
+        return back
+    def step(key, label, symbol):
+        if not key:
+            return f'<span aria-hidden="true">{icon(symbol)}</span>'
+        href = escape(center_url(params, key, detail=True), quote=True)
+        return f'<a href="{href}" aria-label="{label}" title="{label}">{icon(symbol)}</a>'
+    return f'''<nav class="rc-nav" aria-label="По очереди работ">{back}
+        <div>{step(result['previous_key'], 'Предыдущая работа', 'arrow-left')}
+        <span>{position + 1} из {result["total"]}</span>
+        {step(result['next_key'], 'Следующая работа', 'arrow')}</div></nav>'''
+
+
 def render_detail(item, record, context, params, token, explicit=False, error='', submitted=None, messages=''):
-    back = f'<a class="action-link rc-mobile-back" href="{escape(center_url(params), quote=True)}">{icon("arrow-left")} К списку работ</a>'
+    back = context['navigation']
     html = f'<section class="rc-detail" id="review-detail" tabindex="-1" aria-labelledby="detail-title" data-mobile-hidden="{str(not explicit).lower()}">{back}{messages if explicit else ""}'
     if not item:
         explanation = ('Результат мог быть проверен другим учителем. Откройте актуальный список; история решений сохранена.' if explicit else
@@ -227,8 +253,7 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
     criteria_url = f'/project/{pid}/criteria?stage={record["number"]}#criterion-add' if item['kind'] == 'stage' else ''
     html += f'''<div class="rc-detail-head">{"<span class='eyebrow'>Отчёт о задаче</span>" if item['kind'] == 'report' else ""}
         <h2 id="detail-title">{escape(item['project_name'])}</h2><p>MFL-{pid:03} · {escape(item['title'])}</p></div>
-        <div class="rc-detail-links"><a class="action-link" href="/project/{pid}">{icon('folder')} Проект</a>
-        <a class="action-link" href="{item['href']}">Открыть в проекте {icon('arrow')}</a>
+        <div class="rc-detail-links"><a class="action-link" href="{item['href']}">{icon('folder')} Открыть в проекте</a>
         {f'<a class="action-link" href="{criteria_url}">Критерии этапа</a>' if criteria_url else ''}</div>'''
     if item['kind'] == 'report':
         return html + f'<p class="rc-hint">{escape(item["author"] or "Автор не указан")} · {format_timestamp(item["sent"])}</p><p class="rc-result">{escape(item["body"])}</p></section>'
@@ -278,7 +303,7 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
         html += f'<aside class="rc-comment"><h3>Ваш комментарий не сохранён</h3><p class="rc-result">{escape(submitted.get("teacher_comment", ""))}</p><p>Скопируйте его при необходимости. Повторное решение для изменённой работы не отправлено.</p></aside>'
     if editable:
         value = submitted.get('teacher_comment', '') if submitted is not None and same_version else ''
-        html += f'''<form class="rc-decision" method="post" action="{escape(center_url(params, item['key'], detail=True), quote=True)}" data-guard-draft data-draft-unsaved="{int(bool(value))}">
+        html += f'''<form class="rc-decision" method="post" action="{escape(center_url(params, item['key'], detail=True), quote=True)}" data-guard-draft data-draft-unsaved="{int(bool(value))}" data-comment-draft="{comment_scope(token, item['key'], record['revision'])}">
             <h3 id="review-decision" tabindex="-1">Ваше решение</h3><input type="hidden" name="csrf_token" value="{escape(token, quote=True)}"><input type="hidden" name="revision" value="{record['revision']}">'''
         if item['kind'] == 'stage':
             html += f'<input type="hidden" name="number" value="{record["number"]}">'
@@ -289,7 +314,7 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
         checked = ' checked' if submitted is None or submitted.get('advance') == '1' else ''
         advance = (f'<label class="rc-advance"><input type="checkbox" name="advance" value="1"{checked}>'
                    'После решения открыть следующую работу</label>' if context.get('following') else '')
-        html += f'''{fields}<label for="review-comment">Комментарий ученикам</label><p class="rc-hint" id="comment-hint">{hint}</p>
+        html += f'''{fields}<label for="review-comment">Комментарий ученикам</label><span class="rc-length" data-comment-length aria-hidden="true"></span><p class="rc-hint" id="comment-hint">{hint}</p>
             <textarea id="review-comment" name="teacher_comment" rows="4" maxlength="2000" aria-describedby="comment-hint" placeholder="Что получилось и что нужно улучшить">{escape(value)}</textarea>
             {advance}<div class="rc-decision-actions"><button name="action" value="accept" data-ui-icon="check">Принять {"этап" if item['kind'] == 'stage' else 'видеозащиту'}</button><button class="secondary" name="action" value="return" data-ui-icon="return">На доработку</button></div>
             <p class="rc-hint">Ученики получат уведомление.</p></form>'''
@@ -301,12 +326,14 @@ def render_detail(item, record, context, params, token, explicit=False, error=''
 def render_center(projects, result, selected, record, context, params, token, connections, explicit=False,
                   error='', submitted=None, *, source=None, messages=''):
     counts = {'stage': 0, 'defense': 0}
+    repeats = 0
     for project in projects:
         if params.get('project') and project['id'] != params['project']:
             continue
         for item in entries(project):
             if item['kind'] in counts and matches_query(item, params['q'].casefold()):
                 counts[item['kind']] += 1
+                repeats += repeat_submission(item)
     scope = {key: params[key] for key in ('group', 'assignment', 'class_view', 'class_page', 'roster', 'class_q') if key in params}
     reset = escape(center_url(scope), quote=True)
     hidden = ''.join(f'<input type="hidden" name="{key}" value="{escape(str(value), quote=True)}">' for key, value in scope.items())
@@ -315,7 +342,11 @@ def render_center(projects, result, selected, record, context, params, token, co
         caption = '<p class="rc-hint">' + ' · '.join(escape(value) for value in (group_name, assignment_title) if value) + '</p>'
         back_label = 'К заданию' if assignment_title else 'К классу'
     else:
-        back_href, back_label, caption = '/teacher', 'В кабинет', ''
+        cabinet = {k: v for k, v in params.items() if k in ('q', 'kind', 'sort', 'project', 'focus', 'page')
+                   and v not in ('', None, 'all', 'oldest') and not (k == 'page' and v == 1)}
+        back_href = '/teacher' + ('?' + urlencode(cabinet) + '#review-queue' if cabinet else '')
+        back_label, caption = 'В кабинет', ''
+    context['navigation'] = review_navigation(result, params)
     context['following'] = result.get('following')
     if selected and not explicit and result['total'] > 1:
         context['following'] = True
@@ -323,7 +354,10 @@ def render_center(projects, result, selected, record, context, params, token, co
     stats = ''
     for kind, number, label, symbol in (('all', sum(counts.values()), 'Все', 'review'),
                                         ('stage', counts['stage'], 'Этапы', 'stages'),
-                                        ('defense', counts['defense'], 'Видеозащиты', 'video')):
+                                        ('defense', counts['defense'], 'Видеозащиты', 'video'),
+                                        ('repeat', repeats, 'Повторные', 'return')):
+        if kind == 'repeat' and not number and params['kind'] != kind:
+            continue
         stats += f'<a class="rc-stat" href="{escape(center_url(dict(tabs, kind=kind)), quote=True)}" {("aria-current=\"true\"" if params["kind"] == kind else "")}>{icon(symbol)}{label} <strong>{number}</strong></a>'
     options = lambda items, value: ''.join(f'<option value="{escape(str(k), quote=True)}" {("selected" if str(k) == str(value) else "")}>{escape(v)}</option>' for k, v in items)
     project_options = options([('', 'Все проекты')] + [(p['id'], p['name']) for p in projects], params.get('project', ''))
@@ -339,11 +373,11 @@ def render_center(projects, result, selected, record, context, params, token, co
     if connections is None:
         return html
     requests, more = connections
+    if not requests and not more:
+        return html
     html += '<section class="rc-connections"><h2>Согласование руководства</h2>'
     for row in requests:
         html += f'<p><strong>{escape(row["name"])}</strong> · {escape(row["owner_name"])} <a class="action-link" href="/supervision#request-{row["id"]}">Рассмотреть {icon("arrow")}</a></p>'
-    if not requests:
-        html += '<p class="rc-hint">В показанных запросах вашего решения сейчас не требуется.</p>'
     if more:
         html += '<p class="rc-hint">Показана часть последних запросов. Все согласования доступны по ссылке ниже.</p>'
     return html + f'<a class="action-link" href="/supervision">Все согласования {icon("arrow")}</a><a class="action-link" href="/groups">{icon("groups")} Обзор учебных групп</a></section>'

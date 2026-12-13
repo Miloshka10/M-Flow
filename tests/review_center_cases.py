@@ -186,6 +186,62 @@ class ReviewCenterCases:
         return self.post('/teacher/review?work=' + work + suffix, data=dict(
             number='1', revision=str(revision), action=action, teacher_comment=comment))
 
+    def test_repeat_filter_tracks_only_revisions_and_scopes_comment_recovery(self):
+        self.history_stage(result='Первая версия')
+        self.history_stage(user=1, revision=1, action='return', teacher_comment='Проверьте вывод')
+        self.history_stage(revision=2, result='Исправленный вариант')
+        self.history_stage(project=2, action='save', result='Черновик')
+        self.history_stage(project=2, revision=1, result='Первая сдача после черновика')
+        self.sign_in(1)
+        before = self.database_snapshot()
+        for path in ('/teacher?kind=repeat', '/teacher/review?kind=repeat'):
+            page = self.client.get(path).text
+            self.assertEqual(self.center_work_keys(page), ['stage-1-1'])
+            self.assertIn('Повторная сдача', page)
+            self.assertNotIn('name="advance"', page)
+        self.assertIn('kind=repeat', self.client.get('/teacher').text)
+        self.assertEqual(before, self.database_snapshot())
+        path = '/teacher/review?work=stage-1-1'
+        def draft(url):
+            return re.search(r'data-comment-draft="([a-f0-9]+)"', self.client.get(url).text)[1]
+        scope = draft(path)
+        self.assertEqual(scope, draft(path + '&kind=repeat'))
+        self.assertNotEqual(scope, draft('/teacher/review?work=stage-2-1'))
+        response = self.center_decide(revision=3, action='return', comment='Расскажите о выборе',
+                                      suffix='&kind=repeat')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(f'data-decided-draft="{scope}"', self.client.get(response.location).text)
+        self.assertNotIn('data-decided-draft', self.client.get(response.location).text)
+        self.history_stage(revision=4, result='Ответ на второй возврат')
+        self.sign_in(1)
+        self.assertNotEqual(scope, draft(path))
+
+    def test_adjacent_reviews_cross_page_boundary_and_keep_filters_without_writing(self):
+        self.seed_review_queue()
+        with closing(self.module.get_db()) as conn:
+            conn.executemany('INSERT INTO tasks(id,project_id,title,assignee_id) VALUES(?,2,?,3)',
+                             [(200+n, f'Работа {n}') for n in range(24)])
+            conn.executemany("""INSERT INTO task_updates(id,task_id,user_id,body,created_at)
+                VALUES(?,?,3,?,'2026-02-01 10:00:00')""", [(200+n,200+n,f'Report {n}') for n in range(24)])
+            conn.commit()
+        self.sign_in(1)
+        before = self.database_snapshot()
+        path = '/teacher/review?kind=report&project=2&q=работа&sort=newest&work=report-2-219'
+        page = self.client.get(path).text
+        def step(html, label):
+            return unescape(re.search(r'href="([^"]+)" aria-label="' + label + '"', html)[1])
+        following = step(page, 'Следующая работа')
+        params = parse_qs(urlsplit(following).query)
+        self.assertEqual(params['project'], ['2'])
+        self.assertEqual(params['kind'], ['report'])
+        self.assertEqual(params['work'], ['report-2-220'])
+        self.assertEqual(params['q'], ['работа'])
+        next_page = self.client.get(following).text
+        self.assertIn('21 из 24', next_page)
+        self.assertIn('work=report-2-219', step(next_page, 'Предыдущая работа'))
+        self.assertEqual(self.center_decision_forms(next_page), [])
+        self.assertEqual(before, self.database_snapshot())
+
     def test_cabinet_review_advances_inside_real_filtered_queue(self):
         self.seed_review_queue()
         self.sign_in(1)

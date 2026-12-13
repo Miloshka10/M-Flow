@@ -48,27 +48,27 @@ from auth_security import reserve_supervision_attempt
 from learning_groups import (initialize_groups, create_group, preview_code as preview_group_code,
                              join_group, change_group, own_groups, group_for, roster,
                              render_groups, render_group, GROUPS_PAGE_SIZE)
-from teacher_queue import WORK_KINDS, WORK_SORTS, matches_focus, project_matches, queue_page, render_queue
+from teacher_queue import matches_focus
+from teacher_desk import render_cabinet, percent
 from student_plan import load_plan, render_plan
 from dashboard_view import PROJECT_STATES, home_project_url, student_dashboard
-from design_suite import cabinet_shortcuts
 import group_assignments as assignments
 import review_center
 from teacher_overview import load_attention, load_teacher_projects
 from graphics import illustration
 from project_workspace import render_workspace, task_deadline
 from project_work import render_project_work
-from navigation import bounded_page, page_links, paginate_projects, project_navigation, project_list_url
+from navigation import bounded_page, page_links, project_navigation, project_list_url
 from ui_components import notice
 from interface import APPEARANCE_VERSION, access_footer, access_header, appearance_assets, document_title, icon, shell_header
 from student_results import parameters as result_parameters, load_results, render_results, load_focus, load_project_states
 from grading import CRITERIA, GRADE_BANDS, MAX_SCORE, RUBRIC_VERSION, parse_scores, summarize, load_scores, assessment_version
-from project_stages import (initialize_stages, get_stages, stage_summary, stage_label,
+from project_stages import (initialize_stages, get_stages, stage_summary,
                             change_stage, render_stages, STATE_LABELS)
 from teamwork import (initialize_teamwork, profile_for, save_profile, directory, invite_student,
                       respond_to_invitation, change_team, render_profile as render_skill_profile,
                       render_directory, render_team)
-from video_defense import initialize_defenses, defense_for, change_defense, render_defense, DEFENSE_STATES
+from video_defense import initialize_defenses, defense_for, change_defense, render_defense
 from defense_preparation import initialize_preparation, plan_for, save_plan, render_preparation, render_finish
 from work_history import initialize_history, history_parameters, load_history, render_history
 from submission_attachments import (LIMIT_TEXT, REQUEST_SIZE, initialize_attachments, read_uploads,
@@ -202,7 +202,7 @@ def render_page(html, title=None):
                        else 'review' if endpoint.startswith('teacher_') or
                        ('data-interface-shell="teacher"' in html) else 'workshop')
     auth_assets = ('<link rel="stylesheet" href="/static/auth.css?v=20261123-login-orbits">'
-                   f'<script src="/static/auth.js?v={APPEARANCE_VERSION}" defer></script>'
+                   f'<script src="/static/auth.js?v={APPEARANCE_VERSION}-2" defer></script>'
                    if 'class="auth-page ' in html else '')
     if 'id="account-entry"' in html:
         auth_assets += ('<link rel="stylesheet" href="/static/account-entry.css?v=3">'
@@ -211,7 +211,7 @@ def render_page(html, title=None):
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
     dashboard_script = ('<script src="/static/dashboard.js?v=20261106-work" defer></script>'
                         if 'id="project-create"' in html and 'data-suite-dashboard' not in html else '')
-    guard_script = '<script src="/static/form-guard.js?v=20261209-drafts" defer></script>' if ' data-guard-draft ' in html else ''
+    guard_script = '<script src="/static/form-guard.js?v=2" defer></script>' if ' data-guard-draft ' in html or ' data-decided-draft=' in html else ''
     if ' data-stage-draft=' in html:
         guard_script += '<link rel="stylesheet" href="/static/stage-upload.css?v=2"><script src="/static/stage-upload.js?v=3" defer></script>'
     shell_scripts = ('<script src="/static/navigation.js?v=20261212-finish" defer></script>'
@@ -239,7 +239,7 @@ def render_page(html, title=None):
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
         '<link rel="stylesheet" href="/static/interface.css?v=20261210-rubric">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">'
-           '<link rel="stylesheet" href="/static/flow.css?v=6">' if authenticated else '')
+           '<link rel="stylesheet" href="/static/flow.css?v=7">' if authenticated else '')
         + ('<script defer src="/static/flow.js?v=1"></script>' if 'class="flow-art"' in html else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -2736,13 +2736,6 @@ def delete_project_task(
 # TEACHER CABINET
 # =========================================================
 
-TEACHER_STYLE = ""
-
-
-def percent(done, total):
-    return round(done / total * 100) if total else 0
-
-
 def render_header(user, notification_data=None):
     if notification_data is None:
         with closing(get_db()) as conn:
@@ -3646,126 +3639,8 @@ def build_teacher_overview(teacher, *, cabinet=False):
         overview = load_teacher_projects(conn, teacher['id'], today, cabinet=True, reports=True)
         load_attention(conn, teacher['id'], overview, today)
         if cabinet:
-            return overview, own_groups(conn, teacher, archived=0, limit=3), notification_feed(conn, teacher['id'], bell=True)
+            return overview, assignments.cabinet_groups(conn, teacher["id"], overview), notification_feed(conn, teacher['id'], bell=True)
         return overview
-
-
-def render_attention_task(project_id, item):
-    task = item["task"]
-    return f'''
-        <div class="t-edit">
-            <span class="t-title">{escape(task["title"])}</span>
-            <span class="t-reason">{escape(" · ".join(item["reasons"]))}</span>
-            <a class="back" href="/project/{project_id}#task-{task['id']}">Открыть задачу {icon('arrow')}</a>
-        </div>'''
-
-
-def render_teacher_project(project):
-
-    counts = project["counts"]
-    health_labels = {"overdue": "Просрочены задачи", "attention": "Требует внимания",
-                     "done": "Задачи завершены", "normal": "Всё по плану", "empty": "Нет задач"}
-    health = project["health"]
-    stage = project["current_stage"]
-    decision = ''
-    if project['needs_review']:
-        key = (f'stage-{project["id"]}-{stage["number"]}' if stage and stage['state'] == 'review'
-               else f'defense-{project["id"]}')
-        decision = f'<a class="teacher-board-link" href="{review_center.center_url(work=key, detail=True)}">Проверить работу {icon("arrow")}</a>'
-    elif project['defense']['state'] == 'accepted':
-        decision = f'<a class="teacher-board-link" href="/project/{project["id"]}/assessment">К оценкам {icon("assessment")}</a>'
-    stage_note = (f'Текущий этап {stage["number"]}: {escape(stage["title"])} · {stage_label(stage)}'
-                  if stage else 'Все пять этапов приняты учителем')
-    ownership_form = ''
-    if project['legacy_owner']:
-        options = ''.join(f'<option value="{student["id"]}">{escape(student["name"])}</option>' for student in project['students'])
-        ownership_form = ('<p>У проекта пока нет ученика-владельца. Вы сможете проверять работы и после передачи проекта.</p>'
-                       + f'<form method="post" action="/project/{project["id"]}/transfer">{csrf_input()}<label>Ученик-владелец<select name="student_id"><option value="">Выберите ученика</option>{options}</select></label><label>Или логин ученика<input name="student_username" maxlength="30" placeholder="Если ученика пока нет в проекте"></label><button type="submit" data-ui-icon="arrow">Передать проект ученику</button></form>')
-    overdue_chip = (
-        f'<span class="t-chip bad">Просрочено: {counts["overdue"]}</span>'
-        if counts["overdue"] else
-        '<span class="t-chip">Просроченных нет</span>'
-    )
-
-    rows = ""
-
-    for student in project["students"]:
-
-        student_percent = percent(student["done"], student["total"])
-        note = (
-            "нет задач" if student["total"] == 0
-            else f'{student["done"]} из {student["total"]}'
-        )
-        overdue = (
-            f'<span class="t-chip bad">{student["overdue"]}</span>'
-            if student["overdue"] else "—"
-        )
-
-        rows += f"""
-        <tr>
-            <td data-label="Ученик"><b>{escape(student["name"])}</b></td>
-            <td data-label="Прогресс"><div class="t-bar"><div style="width: {student_percent}%"></div></div></td>
-            <td data-label="Выполнено">{note} · {student_percent}%</td>
-            <td data-label="Просрочено">{overdue}</td>
-        </tr>
-        """
-
-    students_html = (
-        f"""
-        <table class="t-table">
-            <tr><th>Ученик</th><th>Прогресс</th><th>Выполнено</th><th>Просрочено</th></tr>
-            {rows}
-        </table>
-        """
-        if rows else
-        '<p class="t-muted">В проекте пока нет учеников. '
-        'Ученик-владелец формирует команду на странице проекта.</p>'
-    )
-
-    attention_html = ""
-
-    if project["attention"]:
-        items = "".join(
-            render_attention_task(project["id"], item)
-            for item in project["attention"]
-        )
-        attention_html = f'<div class="t-sub">Требуют внимания</div>{items}<a class="action-link" href="/project/{project["id"]}#task-board">Все задачи {icon("arrow")}</a>'
-
-    return f"""
-    <section class="t-project">
-        <div class="t-project-head">
-            <div class="teacher-project-heading">
-                <h2>{escape(project["name"])}</h2>
-                <p class="teacher-project-meta">Принято {project["completed_stages"]} из 5 этапов · Готово {counts["done"]} из {project["total"]} задач</p>
-            </div>
-            <div class="teacher-project-actions">
-                <span class="teacher-health {health}">{health_labels[health]}</span>{decision}
-                <a href="/project/{project["id"]}" class="teacher-board-link">Открыть проект {icon('arrow')}</a>
-            </div>
-        </div>
-        <details class="ui-project-more"><summary>Этапы, команда и задачи</summary>
-        <nav class="teacher-project-links" aria-label="Разделы проекта">
-            <a href="/project/{project["id"]}/stages" class="teacher-board-link">Этапы {icon('arrow')}</a>
-            <a href="/project/{project["id"]}/team" class="teacher-board-link">Команда {icon('arrow')}</a>
-            <a href="/project/{project["id"]}/defense" class="teacher-board-link">Видеозащита {icon('arrow')}</a>
-            <a href="/project/{project["id"]}/assessment" class="teacher-board-link">Оценивание {icon('arrow')}</a>
-        </nav>
-        <p class="t-muted">{stage_note}</p><p class="t-muted">Видеозащита: {project['defense_state']}</p>{ownership_form}
-        <div class="t-chips">
-            <span class="t-chip">Новые: {counts["todo"]}</span>
-            <span class="t-chip">В работе: {counts["progress"]}</span>
-            <span class="t-chip">Готово: {counts["done"]}</span>
-            {overdue_chip}
-            <span class="t-chip">Без ответственного: {counts["unassigned"]}</span>
-        </div>
-        <div class="t-bar"><div style="width: {project["progress"]}%"></div></div>
-        <p class="t-muted">{counts["done"]} из {project["total"]} задач · {project["progress"]}%</p>
-        <details class="teacher-students"><summary>Прогресс учеников ({len(project["students"])})</summary>
-            <div class="teacher-table-scroll">{students_html}</div>
-        </details>
-        {attention_html}</details>
-    </section>
-    """
 
 
 @app.get('/teacher/review/analysis/<int:history_id>')
@@ -3795,7 +3670,7 @@ def teacher_review_center():
         params['kind'] = 'all'
     if params['sort'] not in review_center.SORTS:
         params['sort'] = 'oldest'
-    if request.args.get('focus') in ('attention', 'overdue', 'review', 'done'):
+    if request.args.get('focus') in ('attention', 'overdue', 'review', 'revision', 'done'):
         params['focus'] = request.args['focus']
     raw_project = request.args.get('project', '')
     project_id = None
@@ -3865,6 +3740,7 @@ def teacher_review_center():
                     else:
                         message = change_defense(conn, selected['project_id'], user, request.form)
                     flash(message)
+                    session['decided_draft'] = review_center.comment_scope(csrf_token(), key, selected['revision'])
                     if request.form.get('advance') == '1' and queue['following'] and not reports:
                         return redirect(review_center.center_url(params, queue['following'], detail=True))
                     return redirect(review_center.center_url(params) + '#review-inbox')
@@ -3916,6 +3792,7 @@ def teacher_review_center():
                     return redirect(review_center.center_url(params, key) + '#submission-analysis')
             else:
                 status, context['analysis_error'] = 503, 'ИИ на сервере не настроен.'
+        bell = notification_feed(conn, user['id'], bell=True)
         connections = review_center.connections_for(conn, user['id']) if not classroom else None
         source = (assignments.classroom_return_url(classroom),
                   classroom['group']['name'],
@@ -3926,8 +3803,10 @@ def teacher_review_center():
     # If the item left the queue, keep a stale comment visible without a new form.
     if error and not selected:
         body = f'<p class="error" role="alert">{escape(error)}</p><aside class="rc-comment"><h2>Ваш комментарий не сохранён</h2><p class="rc-result">{escape(request.form.get("teacher_comment", ""))}</p></aside>' + body
-    return render_page(PAGE_STYLE + project_criteria.STYLE + '<link rel="stylesheet" href="/static/review-center.css?v=review-desk">'
-                       + f'<div class="container workspace">{render_header(user)}<main class="review-center">{body}</main></div>',
+    cleared = session.pop('decided_draft', '') if request.method == 'GET' else ''
+    marker = f' data-decided-draft="{escape(cleared, quote=True)}"' if cleared else ''
+    return render_page(PAGE_STYLE + project_criteria.STYLE + '<link rel="stylesheet" href="/static/review-center.css?v=2">'
+                       + f'<div class="container workspace">{render_header(user, bell)}<main class="review-center"{marker}>{body}</main></div>',
                        title='Центр проверки · M-Flow'), status
 
 
@@ -3946,14 +3825,6 @@ def teacher_cabinet():
 
     overview, classes, bell = build_teacher_overview(user, cabinet=True)
 
-    query = request.args.get("q", "").strip()[:100]
-    focus = request.args.get("focus", "all")
-    if focus not in ("all", "overdue", "attention", "done", "review"):
-        focus = "all"
-    kind = request.args.get('kind', 'all')
-    kind = kind if kind in WORK_KINDS else 'all'
-    sort = request.args.get('sort', 'oldest')
-    sort = sort if sort in WORK_SORTS else 'oldest'
     project_filter = request.args.get('project', '')
     project_id = None
     if project_filter:
@@ -3965,167 +3836,13 @@ def teacher_cabinet():
             return render_error_page('Некорректный фильтр', 'Выберите проект из списка.', 400)
         if project_id not in {p['id'] for p in overview}:
             return render_error_page('Нет доступа', 'Проект недоступен вашему аккаунту.', 403)
-    try:
-        page = max(1, int(request.args.get('page', '1')))
-    except ValueError:
-        page = 1
-    query_folded = query.casefold()
-    visible_projects = [
-        project for project in overview
-        if project_matches(project, query_folded)
-        and (project_id is None or project['id'] == project_id)
-        and matches_focus(project, focus)
-    ]
-    queue = queue_page(visible_projects, kind, sort, page, query_folded)
-    project_rows, project_page_number, project_pages = paginate_projects(visible_projects, request.args.get('project_page', '1'))
-    filter_params = dict(q=query, focus=focus, kind=kind, project=project_id, sort=sort)
-    queue_params = dict(filter_params)
-    if project_page_number > 1:
-        queue_params['project_page'] = project_page_number
-    queue_html = render_queue(queue, queue_params, has_projects=bool(overview))
-    kind_options = ''.join(f'<option value="{v}" {"selected" if kind == v else ""}>{label}</option>'
-                           for v, label in WORK_KINDS.items())
-    sort_options = ''.join(f'<option value="{v}" {"selected" if sort == v else ""}>{label}</option>'
-                           for v, label in WORK_SORTS.items())
-    project_options = '<option value="">Все проекты</option>' + ''.join(
-        f'<option value="{p["id"]}" {"selected" if project_id == p["id"] else ""}>{escape(p["name"])}</option>'
-        for p in overview)
-
-    total_tasks = sum(p["total"] for p in overview)
-    done_tasks = sum(p["counts"]["done"] for p in overview)
-    overdue_tasks = sum(p["counts"]["overdue"] for p in overview)
-    soon_tasks = sum(p["counts"]["soon"] for p in overview)
-    unassigned_tasks = sum(p["counts"]["unassigned"] for p in overview)
-    student_ids = {
-        s["id"] for p in overview for s in p["students"]
-    }
-
-    messages = ""
-
-    for category, text in session.pop("_flashes", []):
-        messages += f'<div class="{category}">{escape(text)}</div>'
-
-    projects_html = "".join(
-        render_teacher_project(project) for project in project_rows
-    ) or ("""
-        <div class="empty">
-            <h3>Ничего не найдено</h3>
-            <p>Измените запрос или <a href="/teacher#teacher-projects">сбросьте фильтры</a>.</p>
-        </div>
-    """ if overview else """
-        <div class="empty">
-            <h3>Ваше рабочее пространство готово</h3>
-            <p>Создайте приглашение в разделе «Руководитель проекта». Владелец подтвердит конкретный проект, затем вы сможете принять его на сопровождение. Здесь появятся доступные вам результаты.</p>
-        </div>
-    """)
-
-    focus_options = "".join(
-        f'<option value="{value}" {"selected" if focus == value else ""}>{label}</option>'
-        for value, label in (("all", "Все проекты"), ("overdue", "Просрочены задачи учеников"), ("review", "Ожидают моей проверки"),
-                             ("attention", "Требуют внимания"), ("done", "Все задачи выполнены"))
-    )
-    list_params = {key: value for key, value in filter_params.items() if value not in (None, '')}
-    list_params['page'] = queue['page']
-    list_links = page_links('/teacher', project_page_number, project_page_number < project_pages,
-                            list_params, '#teacher-projects',
-                            page_key='project_page', page_total=project_pages)
-    id_input = f'<input type="hidden" name="project" value="{project_id}">' if project_id else ''
-    project_tools = f"""<form class="project-list-tools" method="get" action="/teacher#teacher-projects"
-            aria-label="Поиск и фильтры проектов">
-        {id_input}<input type="hidden" name="kind" value="{kind}"><input type="hidden" name="sort" value="{sort}">
-        <label>Поиск проектов<input type="search" name="q" maxlength="100" placeholder="Проект или ученик"
-            value="{escape(query, quote=True)}"></label>
-        <label>Состояние<select name="focus">{focus_options}</select></label>
-        <div class="project-list-actions"><button type="submit">{icon('search')} Найти</button>
-        {'<a href="/teacher#teacher-projects" class="action-link">Сбросить</a>' if query or focus != 'all' or project_id else ''}</div>
-        </form>""" if overview else ''
-    attention_items = sorted(
-        [(project, item) for project in visible_projects for item in project["attention"]
-         if focus != 'review' and (focus != 'overdue' or item['task']['status'] != 'done' and item['sort'] < 0)],
-        key=lambda pair: pair[1]["sort"]
-    )[:6]
-    attention_html = "".join(
-        f'''<a class="teacher-attention-item" data-urgency="{'overdue' if item['sort'] < 0 else 'upcoming'}" href="/project/{project["id"]}#task-{item["task"]["id"]}">
-            <strong>{escape(item["task"]["title"])}</strong>
-            <span>{escape(project["name"])} · {escape(" · ".join(item["reasons"]))}</span>
-        </a>'''
-        for project, item in attention_items
-    ) or '<p class="t-muted">В выбранных проектах нет задач, требующих внимания.</p>'
-    attention_title = 'Просроченные задачи учеников' if focus == 'overdue' else 'Сроки и назначение задач'
-
-    overdue_class = "warn" if overdue_tasks else ""
-    review_count = sum(bool(p['current_stage'] and p['current_stage']['state'] == 'review')
-                       + bool(p['defense_state'] == DEFENSE_STATES['submitted']) for p in overview)
-
-    class_links = ''.join(
-        f'<a href="/groups/{group["id"]}">{icon("groups")}<span>{escape(group["name"])}</span>'
-        f'<small>Учеников: {group["members"]}</small>{icon("arrow")}</a>' for group in classes)
-    class_desk = (f'<section class="teacher-classes" aria-label="Мои классы"><header><h2>Мои классы</h2>'
-                  f'<a href="/groups">Все группы {icon("arrow")}</a></header><div>{class_links}</div></section>'
-                  if classes else '')
-    if review_count:
-        primary = f'<a class="btn" href="/teacher/review">{icon("review")} Проверить работы</a>'
-    elif classes:
-        primary = f'<a class="btn" href="/groups/{classes[0]["id"]}">{icon("groups")} Открыть класс</a>' if len(classes) == 1 else f'<a class="btn" href="/groups">{icon("groups")} Мои классы</a>'
-    else:
-        primary = f'<a class="btn" href="/groups?create=1#new-group">{icon("plus")} Создать класс</a>'
-    return render_page(
-        PAGE_STYLE
-        + TEACHER_STYLE
-        + '<link rel="stylesheet" href="/static/teacher-queue.css?v=20261014">'
-        + '<link rel="stylesheet" href="/static/project-list.css?v=1">'
-        + f"""
-        <div class="container workspace teacher-workspace">
-            {render_header(user, bell)}
-            <main>
-                <section class="teacher-hero workspace-hero">
-                    <canvas class="flow-art" aria-hidden="true"></canvas>
-                    <h1>Кабинет учителя</h1>
-                    {primary}
-                    <a class="action-link" href="/supervision">{icon('link')} Подключить проект</a>
-                </section>
-                {messages}{class_desk}
-                <div class="teacher-activity" {'hidden' if not overview else ''}>
-                <div class="t-stats">
-                    <a class="t-stat" href="/teacher/review"><strong data-review-count="{review_count}">{review_count}</strong><span>На проверке</span></a>
-                    <a class="t-stat" href="/teacher#teacher-projects"><strong>{len(overview)}</strong><span>Проектов</span></a>
-                    <div class="t-stat"><strong>{len(student_ids)}</strong><span>Учеников</span></div>
-                    <a class="t-stat {overdue_class}" href="/teacher?focus=overdue#task-attention"><strong>{overdue_tasks}</strong><span>Задач просрочено</span></a>
-                </div>
-                <details class="teacher-signal-strip"><summary>Сводка задач</summary>
-                    <span>Выполнено задач: <b>{done_tasks} из {total_tasks}</b> · {percent(done_tasks, total_tasks)}%</span>
-                    <span>В ближайшие 3 дня: <b>{soon_tasks}</b></span>
-                    <span>Без ответственного: <b>{unassigned_tasks}</b></span>
-                    <span>Сроки задач: {TIMEZONE_LABEL}. Ожидание проверки — не просрочка сдачи.</span>
-                </details>
-                <details class="ui-teacher-filters" {'open' if query or focus != 'all' or kind != 'all' or sort != 'oldest' or project_id is not None or queue['page'] > 1 else ''}><summary data-ui-icon="filter">Поиск и фильтры работ</summary>
-                <form class="teacher-filters" method="get">
-                    <label>Поиск<input type="search" name="q" value="{escape(query, quote=True)}"
-                        aria-label="Поиск проекта, автора или работы" placeholder="Проект, автор или работа"></label>
-                    <label><span id="queue-focus-label">Состояние проектов</span><select name="focus" aria-labelledby="queue-focus-label">{focus_options}</select></label>
-                    <label><span id="queue-project-label">Проект очереди</span><select name="project" aria-labelledby="queue-project-label">{project_options}</select></label>
-                    <label><span id="queue-kind-label">Тип работы</span><select name="kind" aria-labelledby="queue-kind-label">{kind_options}</select></label>
-                    <label><span id="queue-sort-label">Порядок отправки работ</span><select name="sort" aria-labelledby="queue-sort-label">{sort_options}</select></label>
-                    <button type="submit" data-ui-icon="filter">Показать</button>
-                    <a href="/teacher" class="back">Сбросить</a>
-                </form></details>
-                <div class="teacher-dashboard-grid">
-                    <section class="teacher-panel review-panel" id="review-queue"><h2>Очередь работ</h2>{queue_html}</section>
-                    <section class="teacher-panel" id="task-attention"><h2>{attention_title}</h2>{attention_html}</section>
-                </div>
-                </div>
-                {cabinet_shortcuts(teacher=True)}
-                <details class="ds-teacher-projects" id="teacher-projects"
-                    {'open' if project_page_number > 1 or query or focus != 'all' or project_id else ''}>
-                    <summary>Проекты учеников</summary>
-                    {project_tools}<p class="project-list-count">Показано {len(project_rows)} из {len(overview)}{f" · Найдено {len(visible_projects)}" if len(visible_projects) != len(overview) else ""}</p>
-                    {projects_html}{list_links}
-                </details>
-                <details class="teacher-panel ds-guide"><summary>Как подключиться к проекту</summary><p>Передайте код ученику. Когда владелец проекта примет приглашение, подтвердите сопровождение.</p><a class="teacher-primary-link" href="/supervision">Руководитель проекта {icon('arrow')}</a></details>
-            </main>
-        </div>
-        """
-    )
+    messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(text)}</div>'
+                       for category, text in get_flashed_messages(with_categories=True))
+    desk = render_cabinet(overview, classes, request.args, project_id, csrf_input(), messages)
+    return render_page(PAGE_STYLE + '<link rel="stylesheet" href="/static/teacher-queue.css?v=2">'
+                       + '<link rel="stylesheet" href="/static/project-list.css?v=1">'
+                       + f'<div class="container workspace teacher-workspace">{render_header(user, bell)}<main>{desk}</main></div>',
+                       title='Кабинет учителя · M-Flow')
 
 
 @app.route("/teacher/projects", methods=["POST"])

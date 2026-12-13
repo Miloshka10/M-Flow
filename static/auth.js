@@ -3,6 +3,12 @@
   'use strict';
   const page = document.querySelector('.auth-page') || document.querySelector('[data-account-form]');
   if (!page) return;
+  // Do not leave a teacher's session drafts in a tab handed to another user.
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith('mflow-review-draft-v1:')) sessionStorage.removeItem(key);
+    }
+  } catch { /* Login must work when browser storage is disabled. */ }
   page.querySelectorAll('.auth-password-toggle').forEach(button => {
     const input = document.getElementById(button.getAttribute('aria-controls'));
     if (!input) return;

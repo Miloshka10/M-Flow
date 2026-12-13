@@ -34,3 +34,48 @@ ui.forms[1].fields[0].value='other edit'; ui.submit(ui.forms[0]);
 assert.equal(ui.leaving(),true,'Submitting one form does not discard another form');
 assert.equal(setup(true).leaving(),true,'Server-rejected text is guarded before further edits');
 console.log('Form guard: edits, revert, submit, blocked submit, history, multiple forms and rejected input passed');
+
+// The analysis panel may be busy while the teacher edits a decision. A
+// background tab must not burn through the retry budget or submit new work.
+async function statusUpdates() {
+  const panelSource = fs.readFileSync(require('node:path').join(__dirname, '../static/analysis-status.js'), 'utf8');
+  const events = {};
+  const link = {href: '/teacher/review?work=stage-5-1'};
+  const waiting = {firstChild: {}, querySelector: () => link};
+  const panel = {isConnected: true, dataset: {versionId: '44'},
+    querySelector: selector => selector === '[data-analysis-pending]' ? waiting : null};
+  const listen = (event, fn) => { events[event] = fn; };
+  const doc = {hidden: true, querySelector: () => panel, addEventListener: listen};
+  let check = null;
+  let calls = 0;
+  vm.runInNewContext(panelSource, {
+    document: doc, window: {addEventListener: listen},
+    setTimeout: fn => { check = fn; return 1; }, clearTimeout: () => { check = null; },
+    fetch: async (url, options) => {
+      assert.equal(url, '/teacher/review/analysis/44');
+      assert.equal(options.method, undefined);
+      calls++;
+      if (calls === 1) throw new Error('offline');
+      if (calls === 3) return {status: 404};
+      return {ok: true, json: async () => ({state: 'running'})};
+    },
+  });
+  assert.equal(check, null);
+  doc.hidden = false;
+  events.visibilitychange();
+  await check();
+  assert.match(waiting.firstChild.textContent, /Не удалось/);
+  await check();
+  assert.match(waiting.firstChild.textContent, /Идёт разбор/);
+  doc.hidden = true;
+  events.visibilitychange();
+  assert.equal(check, null);
+  doc.hidden = false;
+  events.visibilitychange();
+  await check();
+  assert.match(link.textContent, /актуальную/);
+  events.online();
+  assert.equal(check, null);
+  assert.equal(calls, 3);
+}
+statusUpdates().then(() => console.log('Review status: hidden tab, offline, resume, stale version passed'));

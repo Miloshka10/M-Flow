@@ -2,8 +2,8 @@
 from collections import defaultdict
 from datetime import timedelta
 
-from deadlines import deadline_info, deadline_text
-from project_stages import stages_from_rows, stage_summary
+from deadlines import deadline_info, deadline_text, parse_deadline
+from project_stages import stages_from_rows, stage_summary, stage_needs_revision
 from video_defense import DEFENSE_STATES
 
 STUDENTS = """SELECT m.project_id,u.id,u.username FROM project_members m
@@ -35,7 +35,7 @@ def load_teacher_projects(conn, teacher_id, today, *, cabinet=False, reports=Fal
         return result
 
     projects = conn.execute(scope + """SELECT p.id,p.name,p.owner_id,
-        d.state AS defense_state,d.revision AS defense_revision,d.updated_at AS defense_updated_at,
+        d.state AS defense_state,d.revision AS defense_revision,d.updated_at AS defense_updated_at,d.reviewer_id,
         author.username AS defense_author FROM projects p
         JOIN visible_projects v ON v.id=p.id
         LEFT JOIN project_defenses d ON d.project_id=p.id
@@ -64,10 +64,12 @@ def load_teacher_projects(conn, teacher_id, today, *, cabinet=False, reports=Fal
         pid = project['id']
         completed, current = stage_summary(stages_from_rows(stages[pid]))
         defense = dict(revision=project['defense_revision'] or 0, state=project['defense_state'],
-                       updated_at=project['defense_updated_at'], author_name=project['defense_author'])
+                       updated_at=project['defense_updated_at'], author_name=project['defense_author'], reviewer_id=project['reviewer_id'])
+        pending = int(bool(current and current['state'] == 'review')) + int(bool(defense['revision'] and defense['state'] == 'submitted'))
         row = dict(id=pid, name=project['name'], completed_stages=completed, current_stage=current,
                    defense=defense, defense_state=DEFENSE_STATES[defense['state']] if defense['revision'] else 'Запись ещё не добавлена',
-                   needs_review=bool(current and current['state'] == 'review') or bool(defense['revision'] and defense['state'] == 'submitted'),
+                   needs_review=bool(pending), pending_count=pending,
+                   needs_revision=bool(current and stage_needs_revision(current)) or defense['state'] == 'returned',
                    legacy_owner=project['owner_id'] == teacher_id, can_manage=False,
                    students=[dict(id=s['id'], name=s['username']) for s in students[pid]],
                    reports=[dict(task_id=r['task_id'], task_title=r['task_title'], report=r)
@@ -96,12 +98,13 @@ def add_task_totals(project, groups, today):
             if student is not None:
                 student['done'] += amount
             continue
-        due = deadline_info(row['deadline'], status, today)
-        if due['state'] == 'overdue':
+        # Counting doesn't require formatted labels or per-task UI dictionaries.
+        due = parse_deadline(row['deadline'])
+        if due is not None and due < today:
             counts['overdue'] += amount
             if student is not None:
                 student['overdue'] += amount
-        elif due['active'] and due['days'] <= 3:
+        elif due is not None and (due - today).days <= 3:
             counts['soon'] += amount
         if student is None:
             counts['unassigned'] += amount
@@ -127,11 +130,17 @@ def load_attention(conn, teacher_id, projects, today):
         ORDER BY t.project_id,CASE t.priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2
             WHEN 'normal' THEN 3 WHEN 'low' THEN 4 ELSE 5 END,t.id""",
         (*params, (today + timedelta(days=3)).isoformat()))
+    # The same class deadline is often repeated across many students.
+    # Cache only this request's values. Completed tasks are excluded by SQL.
+    dates = {}
     for task in rows:
         project = by_id.get(task['project_id'])
         if project is None:
             continue
-        info = deadline_info(task['deadline'], task['status'], today)
+        deadline = task['deadline']
+        if deadline not in dates:
+            dates[deadline] = deadline_info(deadline, task['status'], today)
+        info = dates[deadline]
         reasons = [deadline_text(info)] if info['active'] and info['days'] <= 3 else []
         if task['assignee_name'] is None:
             reasons.append('нет ответственного')

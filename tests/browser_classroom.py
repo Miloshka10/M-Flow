@@ -393,6 +393,10 @@ def exercise(browser, base):
             release.set()
             expect(teacher.locator('#submission-analysis')).to_contain_text('Сводка', timeout=15000)
             expect(comment).to_have_value('Мой черновик')
+            teacher.reload()
+            expect(comment).to_have_value('Мой черновик')
+            expect(teacher.locator('.rc-decision .form-unsaved-note')).to_contain_text('восстановлен')
+            assert teacher.evaluate("Object.keys(sessionStorage).filter(k=>k.startsWith('mflow-review-draft-v1:')).length") == 1
         def copy_feedback(text):
             return teacher.locator('#submission-analysis li').filter(has_text=text).get_by_role('button', name='В комментарий')
         use = copy_feedback('Укажи единицы измерения.')
@@ -410,6 +414,11 @@ def exercise(browser, base):
     teacher.get_by_label('Решение по критерию').select_option('confirmed')
     teacher.get_by_role('button', name='Принять этап').click()
     expect(teacher.get_by_text('Этап принят. Следующий этап открыт.')).to_be_visible()
+    if not real_analysis:
+        # The success HTML can paint before deferred scripts have run.
+        teacher.wait_for_load_state('load')
+        expect(teacher.locator('[data-decided-draft]')).to_have_count(1)
+        assert not teacher.evaluate("Object.keys(sessionStorage).some(k=>k.startsWith('mflow-review-draft-v1:'))")
     student.goto(base + project_path)
     expect(student.get_by_text('Подтверждено 1 из 1')).to_be_visible()
     student.get_by_role('link', name='Паспорт проекта').click()
