@@ -50,8 +50,8 @@ from learning_groups import (initialize_groups, create_group, preview_code as pr
                              render_groups, render_group, GROUPS_PAGE_SIZE)
 from teacher_queue import matches_focus
 from teacher_desk import render_cabinet, percent
-from student_plan import load_plan, render_plan
-from dashboard_view import PROJECT_STATES, home_project_url, student_dashboard
+from student_plan import HomeSchedule, filters as plan_filters, load_plan, render_plan, plan_url
+from dashboard_view import PROJECT_STATES, home_project_url, home_priority, student_dashboard
 import group_assignments as assignments
 import review_center
 from teacher_overview import load_attention, load_teacher_projects
@@ -80,7 +80,7 @@ from itsdangerous import BadData, URLSafeSerializer
 import class_analysis
 import project_criteria
 import project_passport
-from task_board import initialize_task_board, task_fields, board_return, render_filters, create_form, task_edit_fields
+from task_board import TaskConflict, move_task, initialize_task_board, task_fields, board_return, render_filters, create_form, task_edit_fields
 from database import (DatabaseSettings, DatabaseUnavailable, INTEGRITY_ERRORS,
                       PostgresConnection, connect_database, execute_schema_script,
                       table_columns, insert_id, begin_project_write, initialization_settings, form_database_id)
@@ -239,7 +239,7 @@ def render_page(html, title=None):
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
         '<link rel="stylesheet" href="/static/interface.css?v=20261210-rubric">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">'
-           '<link rel="stylesheet" href="/static/flow.css?v=7">' if authenticated else '')
+           '<link rel="stylesheet" href="/static/flow.css?v=8">' if authenticated else '')
         + ('<script defer src="/static/flow.js?v=1"></script>' if 'class="flow-art"' in html else '')
             + work_assets + dashboard_script + shell_scripts + auth_assets +
             f'</head><body id="page-content" class="{body_class}"{suite_attribute} data-interface-v3 data-scenery="{scenery_context}" data-scenery-layout="{scenery_layout}" data-design-page="{escape(endpoint, quote=True)}">'
@@ -620,7 +620,7 @@ def is_project_owner(project_id):
 # PROJECTS
 # =========================================================
 
-def get_projects(with_counts=False, *, connection=None, today=None, limit=None):
+def get_projects(with_counts=False, *, connection=None, today=None, limit=None, schedule=None):
 
     user = get_current_user()
 
@@ -651,23 +651,8 @@ def get_projects(with_counts=False, *, connection=None, today=None, limit=None):
             """, params).fetchall()
 
         if with_counts and projects:
-            # Read deadlines in one batch. Legacy text may not be a calendar date.
-            today = today or business_today()
-            projects = [dict(row, deadlines=[]) for row in projects]
-            by_id = {row['id']: row for row in projects}
-            dated_tasks = conn.execute("""SELECT t.id,t.project_id,t.title,t.status,t.deadline,t.assignee_id,t.stage_number
-                FROM tasks t JOIN projects p ON p.id=t.project_id
-                WHERE t.status!='done' AND t.deadline IS NOT NULL AND t.deadline!=''
-                AND (p.owner_id=? OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=?))""",
-                (user['id'], user['id']))
-            for row in dated_tasks:
-                info = deadline_info(row['deadline'], row['status'], today)
-                project = by_id.get(row['project_id'])
-                if project is None or not info['active']:
-                    continue
-                project['overdue'] += info['state'] == 'overdue'
-                if row['assignee_id'] in (None, user['id']):
-                    project['deadlines'].append(dict(row, deadline_info=info))
+            projects = [dict(row) for row in projects]
+            (schedule or HomeSchedule()).load(conn, projects, user['id'], today or business_today())
 
     return projects
 
@@ -861,94 +846,6 @@ def get_task_update_history(project_id, *, connection=None):
         history.setdefault(row["task_id"], []).append(row)
 
     return history
-
-
-def update_task_status(
-    project_id,
-    task_id,
-    status
-):
-
-    allowed_statuses = {
-        "todo",
-        "progress",
-        "done"
-    }
-
-    if not isinstance(status, str) or status not in allowed_statuses:
-        return False
-
-    conn = get_db()
-
-    task = conn.execute(
-        """
-        SELECT id
-        FROM tasks
-        WHERE id = ?
-        AND project_id = ?
-        """,
-        (
-            task_id,
-            project_id
-        )
-    ).fetchone()
-
-    if task is None:
-
-        conn.close()
-        return False
-
-    done = 1 if status == "done" else 0
-
-    conn.execute(
-        """
-        UPDATE tasks
-        SET status = ?,
-            done = ?
-        WHERE id = ?
-        AND project_id = ?
-        """,
-        (
-            status,
-            done,
-            task_id,
-            project_id
-        )
-    )
-
-    conn.commit()
-    conn.close()
-
-    return True
-
-
-def user_can_update_task(project_id, task_id):
-
-    user = get_current_user()
-
-    if user is None or user['role'] != 'student':
-        return False
-
-    conn = get_db()
-
-    task = conn.execute(
-        """
-        SELECT tasks.id
-        FROM tasks
-        JOIN projects ON projects.id = tasks.project_id
-        WHERE tasks.id = ?
-        AND tasks.project_id = ?
-        AND (
-            projects.owner_id = ?
-            OR tasks.assignee_id = ?
-        )
-        """,
-        (task_id, project_id, user["id"], user["id"])
-    ).fetchone()
-
-    conn.close()
-
-    return task is not None
 
 
 def update_task_priority(
@@ -1483,19 +1380,41 @@ def logout():
 # MAIN PAGE
 # =========================================================
 
-@app.get('/plan')
+@app.route('/plan', methods=['GET', 'POST'])
 @login_required
 def student_plan():
     user = get_current_user()
     if user['role'] != 'student':
         return render_error_page('Нет доступа', 'Личный план доступен ученикам.', 403)
     today = business_today()
+    params = plan_filters(request.args, today)
     with closing(get_db()) as conn:
-        tasks = load_plan(conn, user['id'], today)
+        if request.method == 'POST':
+            try:
+                tid = form_database_id(request.form.get('task_id'))
+                pid = form_database_id(request.form.get('project_id'))
+                target = request.form.get('status')
+                expected = request.form.get('expected', '')
+                task = move_task(conn, user, pid, tid, target, expected=expected, personal=True)
+            except PermissionError as exc:
+                return render_error_page('Нет доступа', str(exc), 403)
+            except ValueError as exc:
+                return render_error_page('Неверные данные', str(exc), 400)
+            except TaskConflict as exc:
+                # A stale POST must not be replayed by Reload.
+                session['plan_notice'] = dict(text=str(exc))
+            else:
+                message = {'todo': 'Задача возвращена в список.', 'progress': 'Задача в работе.',
+                           'done': 'Задача выполнена.'}[target]
+                session['plan_notice'] = dict(text=message, task_id=tid, project_id=pid,
+                                              status=target, before=task['status'])
+            return redirect(plan_url(params) + '#plan-list', code=303)
+        tasks = load_plan(conn, user['id'], today, params)
         feed = notification_feed(conn, user['id'], bell=True)
-    return render_page(PAGE_STYLE + '<link rel="stylesheet" href="/static/plan.css?v=1">'
+    return render_page(PAGE_STYLE + '<link rel="stylesheet" href="/static/plan.css?v=2">'
                        + '<div class="container">' + render_header(user, feed)
-                       + render_plan(tasks, request.args, today) + '</div>')
+                       + render_plan(tasks, params, today, csrf_token(), session.pop('plan_notice', None))
+                       + '</div>', title='Мой план · M-Flow')
 
 
 @app.route("/")
@@ -1511,7 +1430,8 @@ def index():
     project_page_number = str(bounded_page(request.args.get('project_page', '1')))
     with closing(get_db()) as conn:
         today = business_today()
-        projects = get_projects(with_counts=True, connection=conn, today=today)
+        schedule = HomeSchedule()
+        projects = get_projects(with_counts=True, connection=conn, today=today, schedule=schedule)
         try:
             result_params = result_parameters(request.args, projects)
             home_project = result_parameters({'result_project': request.args.get('project', '')}, projects)['project']
@@ -1522,8 +1442,7 @@ def index():
             return render_error_page('Нет доступа', str(error), 403)
         project_states = load_project_states(conn, user) if projects else {}
         if projects and not selected:
-            selected = next((p['id'] for p in projects if project_states.get(p['id'], {}).get('tone') == 'revision'),
-                            projects[0]['id'])
+            selected = min(projects, key=lambda p: home_priority(p, project_states))['id']
         result_params['home_project'] = selected
         result_rows = load_results(conn, user, result_params)
         groups = own_groups(conn, user)
@@ -1539,11 +1458,12 @@ def index():
     messages = ''.join(f'<div class="{escape(category, quote=True)}" role="status">{escape(message)}</div>'
                        for category, message in get_flashed_messages(with_categories=True))
     return render_page(PAGE_STYLE + '<link rel="stylesheet" href="/static/student-results.css?v=20261015">'
-                       + '<link rel="stylesheet" href="/static/student-home.css?v=20261213">'
+                       + '<link rel="stylesheet" href="/static/student-home.css?v=20261213-2">'
                        + '<link rel="stylesheet" href="/static/project-list.css?v=1">'
                        + student_dashboard(projects, csrf_token(), header, messages, results, focus,
                                            any(key.startswith("result_") for key in request.args), groups=groups,
-                                           project_states=project_states, today=today, class_assignments=home_assignments,
+                                           project_states=project_states, today=today, schedule=schedule,
+                                           class_assignments=home_assignments,
                                            project_query=project_query, project_status=project_status,
                                            project_page_number=project_page_number, home_project=home_project))
 
@@ -2548,28 +2468,15 @@ def change_task_status(project_id):
             "error": "Неверный task_id"
         }), 400
 
-    if not user_can_update_task(project_id, task_id):
-
-        return jsonify({
-            "success": False,
-            "error": "Вы можете менять статус только своих задач"
-        }), 403
-
-
-    success = update_task_status(
-        project_id,
-        task_id,
-        status
-    )
-
-
-    if not success:
-
-        return jsonify({
-            "success": False,
-            "error": "Не удалось изменить статус"
-        }), 400
-
+    try:
+        with closing(get_db()) as conn:
+            move_task(conn, get_current_user(), project_id, task_id, status, expected=data.get('expected'))
+    except PermissionError:
+        return jsonify(success=False, error="Вы можете менять статус только своих задач"), 403
+    except ValueError as exc:
+        return jsonify(success=False, error=str(exc)), 400
+    except TaskConflict as exc:
+        return jsonify(success=False, error=str(exc)), 409
 
     tasks = get_tasks(project_id)
     counts = {state: sum(task['status'] == state for task in tasks) for state in ('todo', 'progress', 'done')}

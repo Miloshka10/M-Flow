@@ -252,6 +252,104 @@ html body.mf-v2 .student-finish-links .btn { margin: 0; }
 
 html body.mf-v2 .student-home-focus .student-home-feedback p { font-size:15px; line-height:1.55; }
 
-.flow-planner .week-heading {display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-bottom:16px;}
-html body.mf-v2 .flow-planner .week-heading #upcoming-title {margin:0;}
-.flow-planner .week-heading a,.flow-planner .student-home-note a {display:inline-flex;align-items:center;gap:6px;color:var(--flow-accent);font-weight:600;min-height:36px;}
+.flow-planner :is(.week-heading,.reviews-heading) {display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin-bottom:16px;}
+html body.mf-v2 .flow-planner :is(.week-heading,.reviews-heading) #upcoming-title {margin:0;}
+.flow-planner :is(.week-heading,.reviews-heading) a,.flow-planner .student-home-note a {display:inline-flex;align-items:center;gap:6px;color:var(--flow-accent);font-weight:600;min-height:36px;}
+
+/* Keep the selected work and the personal week in view together. */
+.flow-planner { --day-gutter:clamp(16px,2vw,32px); }
+html body.mf-v2[data-design-suite] .flow-planner .student-home-focus :is(.student-home-brief,.student-home-feedback,.student-home-path) {
+  padding-inline:var(--day-gutter);
+}
+html body.mf-v2[data-design-suite] .flow-planner .student-home-feedback {
+  padding-block:16px 10px;
+}
+html body.mf-v2 .flow-planner .day-project-tasks,
+html body.mf-v2 .flow-planner .day-undated,
+html body.mf-v2 .flow-planner .student-week-panel h4 a {
+  display:inline-flex;
+  min-height:44px;
+  align-items:center;
+  gap:8px;
+  font-size:14px;
+  font-weight:550;
+  color:var(--flow-accent);
+}
+.flow-planner .day-project-tasks { margin:2px var(--day-gutter) 6px; }
+html body.mf-v2[data-design-suite] .flow-planner .student-home-feedback:has(+ .student-home-path) { margin-bottom:8px; }
+html body.mf-v2 .flow-planner .day-calendar .upcoming-list .due-label.task-progress { color:var(--flow-accent); }
+@media (min-width:1120px) and (max-width:1260px) {
+  .flow-planner .day-calendar .week-heading > h3 svg { display:none; }
+}
+
+.flow-planner .day-undated { margin-top:8px; }
+html body.mf-v2 .flow-planner .student-week-panel h4 { margin:2px 0; }
+html body.mf-v2 .flow-planner :is(.week-heading,.reviews-heading) { margin:0 0 6px; align-items:center; }
+html body.mf-v2 .flow-planner :is(.week-heading,.reviews-heading) :is(#upcoming-title,#attention-title) { font-size:18px; margin:0; }
+html body.mf-v2 .flow-planner :is(.week-heading,.reviews-heading) a { font-size:14px; min-height:44px; }
+html body.mf-v2 .flow-planner .student-week-overdue h4 { margin-top:4px; }
+.flow-planner .student-week-overdue small { margin-left:5px; }
+html body.mf-v2 .flow-planner .student-week label small { color:var(--flow-accent); background:var(--flow-wash); }
+html body.mf-v2 .flow-planner .student-week-choice:checked + label small { color:var(--ui-on-action); background:var(--mf-action); }
+html body.mf-v2 .flow-planner .day-calendar .upcoming-list a { padding-block:12px; }
+html body.mf-v2 .flow-planner .day-calendar .upcoming-list a > span:first-child { flex:1 1 152px; }
+html body.mf-v2 .flow-planner .day-calendar [data-priority]:is([data-priority="urgent"],[data-priority="high"]) { color:var(--mf-warning); }
+.flow-planner .day-more:empty { display:none; }
+.flow-planner .day-more .ui-agenda { margin:0 0 16px; }
+.flow-planner .flow-reviews { margin-top:0; }
+.flow-planner .student-home-reviews strong { overflow-wrap:anywhere; }
+@container (max-width: 850px) {
+  html body.mf-v2[data-design-suite] .flow-planner .student-home-focus .student-home-brief {
+    padding-block:24px;
+  }
+  .flow-planner .student-home-identity { width:68%; }
+  .flow-planner .student-home-current .flow-art {
+    width:58%;
+    mask-image:linear-gradient(to right,transparent 2%,#0001 26%,#000 55%);
+  }
+  html body.mf-v2[data-design-suite] .flow-planner .student-home-focus .student-home-identity #focus-name {
+    font-size:clamp(25px,5.3cqi,38px);
+    line-height:1.13;
+    margin-top:10px;
+  }
+  html body.mf-v2 .flow-planner .student-home-identity .student-home-actions { margin-top:18px; gap:8px 14px; }
+  html body.mf-v2[data-design-suite] .flow-planner .student-home-path .student-path-step {
+    display:flex;
+    flex-direction:column;
+    justify-content:start;
+    gap:6px;
+    min-height:44px;
+    text-align:center;
+    padding:4px 0;
+  }
+  html body.mf-v2 .flow-planner .student-path-step small { display:none; }
+  html body.mf-v2 .flow-planner .student-path-step strong { font-size:13px; overflow-wrap:anywhere; }
+  html body.mf-v2[data-design-suite] .flow-planner .student-home-focus .student-home-path { padding-block:12px; }
+}
+@container (max-width: 580px) {
+  html body.mf-v2[data-design-suite] .flow-planner .student-home-focus .student-home-brief {
+    padding-block:18px 78px;
+  }
+  .flow-planner .student-home-current .student-home-identity { width:100%; }
+  .flow-planner .student-home-current .flow-art {
+    width:100%;
+    height:76px;
+    mask-image:linear-gradient(transparent,#000 6%);
+  }
+  html body.mf-v2 .flow-planner .student-home-identity .student-home-actions { margin-top:12px; gap:3px 12px; }
+  html body.mf-v2 .flow-planner .student-home-identity .student-home-actions a { font-size:13px; }
+  html body.mf-v2 .flow-planner .student-home-identity .flow-meta { gap:2px 10px; }
+  html body.mf-v2[data-design-suite] .flow-planner .student-home-feedback { padding-block:12px 6px; }
+  html body.mf-v2[data-design-suite] .flow-planner .student-home-focus .student-home-path { padding-block:6px; }
+}
+@media (max-width:660px) {
+  html body.mf-v2[data-design-suite] .flow-planner .student-home-reviews li a { grid-template-columns:minmax(0,1fr) 20px; }
+  .flow-reviews li a > svg { grid-column:2; grid-row:1/3; }
+  .flow-reviews li a .ui-state { justify-self:start; }
+  html body.mf-v2 .flow-planner :is(.week-heading,.reviews-heading) :is(#upcoming-title,#attention-title) { font-size:16px; gap:6px; }
+  .flow-planner :is(.week-heading,.reviews-heading) { gap:4px; }
+}
+@media (max-width:365px) {
+  .flow-planner :is(.week-heading,.reviews-heading) svg { display:none; }
+  html body.mf-v2 .flow-planner :is(.week-heading,.reviews-heading) a { font-size:13px; }
+}
