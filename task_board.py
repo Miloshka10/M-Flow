@@ -2,11 +2,49 @@
 from html import escape
 from urllib.parse import urlencode, urlsplit
 
-from database import execute_schema, table_columns
+from database import begin_project_write, execute_schema, table_columns
 from deadlines import DEADLINE_FILTERS, TASK_SORTS
 from project_stages import STAGES
 
 PRIORITIES = {'low':'Низкий', 'normal':'Обычный', 'high':'Высокий', 'urgent':'Срочный'}
+
+
+
+class TaskConflict(Exception):
+    """The row changed after the student saw the board or the plan."""
+
+
+def move_task(conn, user, project_id, task_id, target, *, expected=None, personal=False):
+    """Authorize and write under the same lock as edits to assignments and membership."""
+    states = ('todo', 'progress', 'done')
+    if target not in states or (expected is not None and expected not in states):
+        raise ValueError('Выберите статус задачи.')
+    if user['role'] != 'student':
+        raise PermissionError('Статус меняет ученик.')
+    begin_project_write(conn, project_id)
+    try:
+        # Project owners can manage the full board. The personal plan is scoped
+        # more narrowly to assigned and owner-managed unassigned tasks.
+        task = conn.execute("""SELECT t.status,t.title,t.assignee_id,p.owner_id
+            FROM tasks t JOIN projects p ON p.id=t.project_id
+            WHERE t.id=? AND p.id=? AND (p.owner_id=? OR
+                (t.assignee_id=? AND EXISTS (SELECT 1 FROM project_members m
+                 WHERE m.project_id=p.id AND m.user_id=?)))""",
+            (task_id, project_id, user['id'], user['id'], user['id'])).fetchone()
+        if not task or (personal and task['assignee_id'] not in (None, user['id'])):
+            raise PermissionError('Задача больше не доступна для изменения.')
+        if expected is not None and expected != task['status']:
+            raise TaskConflict('Статус уже изменился. Откройте актуальную задачу.')
+        result = conn.execute('''UPDATE tasks SET status=?,done=?
+            WHERE id=? AND project_id=? AND status=?''',
+            (target, int(target == 'done'), task_id, project_id, task['status']))
+        if result.rowcount != 1:
+            raise TaskConflict('Задача изменилась. Обновите список.')
+        conn.commit()
+        return dict(task)
+    except Exception:
+        conn.rollback()
+        raise
 
 
 def initialize_task_board(conn):

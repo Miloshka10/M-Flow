@@ -1,5 +1,6 @@
 """Task board regressions shared by SQLite and isolated PostgreSQL."""
 from contextlib import closing
+from datetime import date
 from unittest.mock import patch
 
 
@@ -7,6 +8,86 @@ class TaskBoardCases:
     def board_task(self, task_id=3):
         with closing(self.module.get_db()) as conn:
             return dict(conn.execute('SELECT * FROM tasks WHERE id=?', (task_id,)).fetchone())
+
+    def test_plan_update_and_undo_preserve_scope_with_no_stale_write(self):
+        self.sign_in(3)
+        data = dict(task_id=1, project_id=1, expected='todo', status='progress')
+        url = '/plan?mine=1&q=Overdue&project=1&when=overdue&next=https://example.com'
+        self.assertIn(self.client.post(url, data=data).status_code, (400, 403))
+        self.assertEqual(self.board_task(1)['status'], 'todo')
+        response = self.post(url, data=data)
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.location, '/plan?mine=1&q=Overdue&project=1&when=overdue#plan-list')
+        self.assertEqual(self.board_task(1)['status'], 'progress')
+        self.assertIn('Отменить', self.client.get(response.location).text)
+        self.assertNotIn('Отменить', self.client.get(url).text)
+        self.post(url, data=dict(data, expected='progress', status='done'))
+        self.assertEqual(self.board_task(1)['done'], 1)
+        stale = self.post(url, data=data, follow_redirects=True)
+        self.assertIn('Статус уже изменился', stale.text)
+        self.assertNotIn('Отменить', stale.text)
+        self.assertEqual(self.post('/project/1/status', json=dict(task_id=1, expected='todo', status='progress')).status_code, 409)
+        self.assertEqual(self.board_task(1)['status'], 'done')
+        self.post(url, data=dict(data, expected='done', status='progress'))
+        self.assertEqual(self.board_task(1)['done'], 0)
+        self.assertEqual(self.board_task(1)['status'], 'progress')
+
+    def test_plan_requires_current_membership_and_personal_scope(self):
+        self.seed_deadline_cases()
+        self.sign_in(3)
+        data = dict(task_id=1, project_id=1, expected='todo', status='progress')
+        before = self.database_snapshot()
+        for pid, tid in ((1, 2), (2, 1), (2, 24), (3, 25)):
+            self.assertEqual(self.post('/plan', data=dict(data, project_id=pid, task_id=tid)).status_code, 403)
+        for key, value in (('task_id', '9'*100), ('expected', ''), ('status', 'bad'), ('project_id', '-1')):
+            self.assertEqual(self.post('/plan', data=dict(data, **{key: value})).status_code, 400)
+        self.sign_in(1)
+        self.assertEqual(self.post('/plan', data=data).status_code, 403)
+        self.sign_in(3)
+        self.assertEqual(self.database_snapshot(), before)
+        with closing(self.module.get_db()) as conn:
+            conn.execute('DELETE FROM project_members WHERE project_id=1 AND user_id=3')
+            conn.commit()
+        self.assertEqual(self.post('/plan', data=data).status_code, 403)
+        self.assertEqual(self.board_task(1)['status'], 'todo')
+        self.assertNotIn('Owned project', self.client.get('/plan?project=1').text)
+
+    def test_plan_scope_follows_week_mode_search_and_exact_dates(self):
+        self.seed_deadline_cases()
+        self.sign_in(3)
+        with closing(self.module.get_db()) as conn:
+            conn.execute("INSERT INTO tasks(id,project_id,title,deadline,assignee_id,priority) VALUES(29,2,'Мост','2026-10-20',3,'high')")
+            conn.commit()
+        with patch.object(self.module, 'business_today', return_value=date(2026, 10, 13)):
+            page = self.client.get('/plan?q=МОСТ&project=2&mode=important&when=range&start=2026-10-20').text
+            self.assertIn('data-plan-task="29"', page)
+            self.assertIn('aria-label="Вт, 20.10.2026 · задач 1"', page)
+            self.assertIn('project=2&amp;when=2026-10-20', page)
+            self.assertNotIn('data-plan-task="21"', page)
+            team = self.client.get('/plan?mode=team&project=2').text
+            self.assertIn('data-plan-task="21"', team)
+            self.assertNotIn('data-plan-task="20"', team)
+            self.assertIn('data-plan-task="26"', self.client.get('/plan?when=undated').text)
+            self.assertNotIn('data-plan-task="29"', self.client.get('/plan?when=week').text)
+            self.assertNotIn('9999-12-31', self.client.get('/plan?when=9999-12-31').text)
+
+    def test_home_choice_respects_review_then_personal_deadlines_and_explicit_selection(self):
+        self.seed_deadline_cases()
+        self.sign_in(3)
+        with closing(self.module.get_db()) as conn:
+            conn.execute("INSERT INTO projects(id,name,owner_id) VALUES(50,'Newest',3)")
+            conn.commit()
+        with patch.object(self.module, 'business_today', return_value=date(2026, 10, 13)):
+            self.assertIn('<h2 id="focus-name">Observed project</h2>', self.client.get('/').text)
+            with closing(self.module.get_db()) as conn:
+                conn.execute("INSERT INTO project_stages(project_id,number,state) VALUES(2,1,'review')")
+                conn.commit()
+            self.assertIn('<h2 id="focus-name">Owned project</h2>', self.client.get('/').text)
+            with closing(self.module.get_db()) as conn:
+                conn.execute("UPDATE project_stages SET state='progress', reviewed_by=1 WHERE project_id=2")
+                conn.commit()
+            self.assertIn('<h2 id="focus-name">Observed project</h2>', self.client.get('/').text)
+            self.assertIn('<h2 id="focus-name">Newest</h2>', self.client.get('/?project=50').text)
 
     def test_task_board_create_edit_and_legacy_forms_preserve_stage_description(self):
         self.sign_in(3)

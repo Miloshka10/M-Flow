@@ -6,6 +6,7 @@ from datetime import timedelta
 from deadlines import business_today, deadline_text
 from interface import icon
 from design_suite import stage_track
+from student_plan import HomeSchedule
 from grading import MAX_SCORE, load_scores, summarize
 from project_stages import stage_needs_revision
 from project_work import SHORT_NAMES
@@ -25,52 +26,60 @@ def home_project_url(project_id):
     return f'/?project={project_id}#home-project'
 
 
-def render_due_tasks(rows, period):
-    visible = ''.join(
-        f'''<li><a href="{task_url(task)}"><span><strong>{escape(task['title'])}</strong>
-        <small>{escape(project['name'])}</small></span><span class="due-label {task['deadline_info']['css']}">
-        {escape(deadline_text(task['deadline_info']))}</span></a></li>''' for project, task in rows[:6])
-    count = f'<p class="student-home-note">Показано 6 из {len(rows)} задач. <a href="/plan?when={period}">Открыть все {icon("arrow")}</a></p>' if len(rows) > 6 else ''
-    return f'<ul class="upcoming-list">{visible}</ul>{count}'
+def home_priority(project, states):
+    tone = states.get(project['id'], {}).get('tone', 'work')
+    return ({'revision': 0, 'work': 1, 'review': 2, 'accepted': 3}[tone],
+            project.get('next_due', (3,)), -project['id'])
 
 
-def render_week(projects, today):
-    days = [[] for _ in range(7)]
-    overdue, later = [], []
-    upcoming = sorted(((project, task) for project in projects for task in project.get('deadlines', [])),
-                      key=lambda pair: (pair[1]['deadline_info']['date'], pair[1]['id']))
-    for pair in upcoming:
-        offset = pair[1]['deadline_info']['days']
-        if offset < 0:
-            overdue.append(pair)
-        elif offset < len(days):
-            days[offset].append(pair)
-        else:
-            later.append(pair)
+def render_due_tasks(schedule, key, period):
+    def item(project, task):
+        due = task['deadline_info']
+        status = 'В работе' if task['status'] == 'progress' else 'К выполнению'
+        if task['priority'] in ('high', 'urgent'):
+            status = 'Срочно' if task['priority'] == 'urgent' else 'Важно'
+        label = deadline_text(due) if key in (-1, 7) else status
+        style = due['css'] if key in (-1, 7) else 'task-' + task['status']
+        return f'''<li><a href="{task_url(task)}" title="{escape(deadline_text(due))}">
+            <span><strong>{escape(task['title'])}</strong><small>{escape(project['name'])}</small></span>
+            <span class="due-label {escape(style)}" data-priority="{escape(task['priority'] or '')}">{escape(label)}</span></a></li>'''
+    rows = schedule.rows[key]
+    total = schedule.counts[key]
+    visible = ''.join(item(p, t) for p, t in rows)
+    more = (f'<p class="student-home-note">Показано {len(rows)} из {total} задач. '
+            f'<a href="/plan?when={period}">Открыть все {icon("arrow")}</a></p>' if total > len(rows) else '')
+    return f'<ul class="upcoming-list">{visible}</ul>{more}'
+
+
+def render_week(schedule, today):
+    days = [schedule.counts[n] for n in range(7)]
+    overdue, later, undated = (schedule.counts[k] for k in (-1, 7, 'undated'))
+    upcoming = any(days) or overdue or later
     weekdays = ('Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс')
-    selected = next((offset for offset, rows in enumerate(days) if rows), 0)
+    selected = next((offset for offset, count in enumerate(days) if count), 0)
     week = []
-    for offset, rows in enumerate(days):
+    for offset, count in enumerate(days):
         date = today + timedelta(days=offset)
         weekday = weekdays[date.weekday()]
         target = f'student-week-{offset}'
-        count = len(rows)
         label = f'{weekday}, {date:%d.%m} · задач: {count}' + (' · сегодня' if not offset else '')
-        tasks = render_due_tasks(rows, date.isoformat()) if rows else '<p class="student-home-note">На этот день задач нет.</p>' if upcoming else ''
+        tasks = render_due_tasks(schedule, offset, date.isoformat()) if count else '<p class="student-home-note">На этот день задач нет.</p>' if upcoming else ''
         week.append(f'''<input class="student-week-choice" type="radio" id="{target}" name="home-week-day"
             value="{date:%Y-%m-%d}" aria-label="{label}" aria-controls="{target}-tasks"
             {'checked' if offset == selected else ''}>
             <label for="{target}" class="{'student-week-today' if not offset else ''}" title="{label}">
                 <span>{weekday}</span><strong>{date.day}</strong>{f'<small>{count}</small>' if count else ''}
             </label>
-            <div class="student-week-panel" id="{target}-tasks">{f'<h4>{weekday}, {date:%d.%m}</h4>{tasks}' if tasks else ''}</div>''')
-    late = f'<div class="student-week-overdue"><h4>Просрочено <small>{len(overdue)}</small></h4>{render_due_tasks(overdue, 'overdue')}</div>' if overdue else ''
-    future = f'<details class="student-week-later"><summary>После этой недели · {len(later)}</summary>{render_due_tasks(later, 'later')}</details>' if later else ''
+            <div class="student-week-panel" id="{target}-tasks">{f'<h4><a href="/plan?when={date.isoformat()}">{weekday}, {date:%d.%m} {icon("arrow")}</a></h4>{tasks}' if tasks else ''}</div>''')
+    late = f'<div class="student-week-overdue"><h4>Просрочено <small>{overdue}</small></h4>{render_due_tasks(schedule, -1, 'overdue')}</div>' if overdue else ''
+    future = f'<details class="student-week-later"><summary>После этой недели · {later}</summary>{render_due_tasks(schedule, 7, 'later')}</details>' if later else ''
+    unscheduled = (f'<a class="day-undated" href="/plan?when=undated">{icon("tasks")} Без срока · {undated} {icon("arrow")}</a>'
+                   if undated else '')
     empty = '<p class="student-home-note">Нет незавершённых задач со сроками.</p>' if not upcoming else ''
-    return f'''<section aria-labelledby="upcoming-title"><div class="week-heading"><h3 id="upcoming-title">{icon('calendar')} Ближайшие 7 дней</h3>
+    return f'''<section class="day-calendar" aria-labelledby="upcoming-title"><div class="week-heading"><h3 id="upcoming-title">{icon('calendar')} Ближайшие 7 дней</h3>
         <a href="/plan">Мой план {icon('arrow')}</a></div>
         {late}{empty}<div class="student-week" role="group" aria-label="Дни недели">{''.join(week)}</div>
-        {future}</section>'''
+        {future}{unscheduled}</section>'''
 
 
 def render_project_finish(focus, base):
@@ -118,7 +127,7 @@ def render_project_path(stages, current, project_id):
         marker = icon({'accepted': 'check', 'locked': 'lock', 'review': 'clock',
                        'work': 'edit', 'revision': 'return'}[tone])
         aria = ' aria-current="step"' if active else ''
-        heading = escape(name)
+        heading = escape("Документы" if stage["number"] == 5 else name)
         if tone != 'locked':
             heading = f'<a href="/next/project/{project_id}?stage={stage["number"]}"><span>{heading}</span></a>'
         steps.append(f'''<li class="student-path-step {tone}"{aria}>
@@ -167,6 +176,9 @@ def render_home_focus(focus):
     secondary = f'<a class="action-link" href="{secondary_url}">{secondary_label}</a>'
     stage_context = (f'<span class="student-home-stage">Этап {current["number"]} из {len(focus["stages"])}'
                      f' · {escape(SHORT_NAMES[current["number"] - 1])}</span>' if current else '')
+    plan_size = project.get('plan_size', 0)
+    tasks = (f'<a class="day-project-tasks" href="/plan?project={project["id"]}">'
+             f'{icon("tasks")} В моём плане · {plan_size} {icon("arrow")}</a>' if plan_size else '')
     return f'''<section class="home-focus student-home-focus ds-home-only" id="home-project" tabindex="-1" aria-labelledby="focus-name">
         <div class="student-home-current student-home-brief" data-home-step="{key}">
             <canvas class="flow-art" aria-hidden="true" data-accepted="{sum(s['state'] == 'done' for s in focus['stages'])}"></canvas>
@@ -177,13 +189,13 @@ def render_home_focus(focus):
                 <div class="student-home-actions">{primary}{secondary}</div>
             </div>
         </div>
-        {feedback}
+        {feedback}{tasks}
         {render_project_path(focus['stages'], current, project['id'])}
         </section>'''
 
 
 def student_dashboard(projects, token, header, messages, results='', focus=None, results_open=False,
-                      groups=(), project_states=None, today=None, class_assignments=(),
+                      groups=(), project_states=None, today=None, class_assignments=(), schedule=None,
                       project_query='', project_status='all', project_page_number='1', home_project=None):
     project_states = project_states or {}
     selected_id = focus['project']['id'] if focus else None
@@ -222,21 +234,19 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
         <input type="hidden" name="csrf_token" value="{escape(token, quote=True)}"><label for="project-name">Название проекта</label>
         <input id="project-name" name="name" maxlength="80" required>
         <button type="submit" data-ui-icon="plus">Создать</button></form></details>'''
-    agenda = ''
+    attention = ''
     if focus:
         hero = render_home_focus(focus)
-        other_projects = [(p, project_states[p['id']]) for tone in ('revision', 'review', 'work', 'accepted')
-                          for p in projects if p['id'] != selected_id and project_states.get(p['id'], {}).get('tone') == tone]
+        others = sorted((p for p in projects if p['id'] != selected_id and p['id'] in project_states),
+                        key=lambda p: home_priority(p, project_states))
         review_items = ''.join(f'''<li><a href="{home_project_url(p['id'])}"><strong>{escape(p['name'])}</strong>
             <span class="ui-state {state['tone']}">{escape(state['label'])}</span>{icon('arrow')}</a></li>'''
-            for p, state in other_projects[:5])
-        attention = (f'''<div class="flow-reviews"><h2 id="attention-title">{icon('folder')} Другие работы</h2>
-            <ul class="upcoming-list student-home-reviews">{review_items}</ul>
-            <a class="action-link" href="{escape(reset_url, quote=True)}">Все проекты {icon("arrow")}</a></div>'''
-            if review_items else '')
-        agenda = f'''<section class="ui-agenda student-home-agenda ds-home-only flow-planner" aria-labelledby="attention-title">
-            {attention or '<h2 id="attention-title">Состояние и сроки</h2>'}
-            {render_week(projects, today or business_today())}</section>'''
+            for p in others[:5] for state in [project_states[p['id']]])
+        if review_items:
+            attention = f'''<section class="flow-reviews" aria-labelledby="attention-title">
+                <div class="reviews-heading"><h2 id="attention-title">{icon('folder')} Другие работы</h2>
+                <a class="action-link" href="{escape(reset_url, quote=True)}">Все проекты {icon("arrow")}</a></div>
+                <ul class="upcoming-list student-home-reviews">{review_items}</ul></section>'''
     elif not class_assignments:
         hero = '''<section class="home-focus student-home-focus ds-home-only" aria-labelledby="empty-home-title">
             <div class="student-home-current"><canvas class="flow-art" aria-hidden="true"></canvas>
@@ -280,11 +290,17 @@ def student_dashboard(projects, token, header, messages, results='', focus=None,
         <div class="ds-project-head"><h2 id="class-work-title">Задания групп</h2>
         <a class="action-link" href="/groups/assignments">Все задания {icon('arrow')}</a></div>
         {student_assignment_cards(class_assignments)}</section>''' if class_assignments else '')
+    day = today or business_today()
+    if focus:
+        planner = f'''<div class="student-home-agenda ds-home-only flow-planner">
+            {hero}{render_week(schedule or HomeSchedule(), day)}
+            <div class="day-more">{class_work}{attention}</div></div>'''
+    else:
+        planner = hero + class_work
     secondary = f'<details class="home-details" {"open" if results_open else ""}><summary data-ui-icon="results">Мои результаты</summary>{results}</details>'
     view, title = ('results', 'Мои результаты') if results_open else ('projects', 'Мои проекты') if project_view else ('home', 'Главная')
-    day = today or business_today()
     months = ('января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря')
     return f'''<div class="container workspace student-workspace">{header}<main id="main-content" class="simple-home" data-suite-dashboard data-suite-view="{view}">
         <div class="flow-title"><h1 id="dashboard-title" tabindex="-1" data-home-title="Главная">{title}</h1>
         <time datetime="{day.isoformat()}">{icon('calendar')} {day.day} {months[day.month - 1]}</time></div>{messages}
-        {hero}{class_work}{agenda}{projects_html}{groups_html}{secondary}</main></div>'''
+        {planner}{projects_html}{groups_html}{secondary}</main></div>'''
