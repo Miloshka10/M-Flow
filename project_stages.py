@@ -2,6 +2,7 @@
 from interface import icon
 from attachment_text import OFFICE, PLAIN, RICH
 
+from hashlib import sha256
 from html import escape
 from material_links import safe_web_url
 from project_rules import has_project_teacher, TEACHER_REQUIRED
@@ -228,7 +229,10 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
         if number == current_number:
             values = submitted or stage
             student_can_edit = user["role"] == "student" and stage["state"] in ("todo", "progress")
-            draft_attr = f' data-stage-draft="{user["id"]}:{pid}:{number}"' if student_can_edit else ''
+            draft_attr = ''
+            if student_can_edit:
+                scope = sha256(f'stage:{token}:{user["id"]}:{pid}:{number}'.encode()).hexdigest()[:32]
+                draft_attr = f' data-stage-draft="{user["id"]}:{pid}:{number}" data-draft-scope="{scope}"'
             prefix = f'<form method="post" action="/project/{pid}/stages" data-guard-draft{draft_attr} data-draft-unsaved="{int(submitted is not None)}"><input type="hidden" name="csrf_token" value="{token}"><input type="hidden" name="number" value="{number}"><input type="hidden" name="revision" value="{stage["revision"]}">'
             if return_to:
                 prefix += f'<input type="hidden" name="return_to" value="{escape(return_to, quote=True)}">'
@@ -241,14 +245,14 @@ def render_stages(stages, user, token, submitted=None, has_teacher=True, project
                         html += f'<p class="stage-comment">Что исправить: {escape(stage["teacher_comment"])}</p>'
                 html += f'<p class="pw-form-hint">{instructions}</p>'
                 result_label = "Выбранная тема" if number == 1 else "Описание проекта" if number == 5 else "Что сделано на этом этапе"
-                html += prefix + f'<label>{result_label}<textarea name="result" rows="5" maxlength="5000">{escape(values.get("result", ""))}</textarea></label>'
+                html += prefix + f'<label class="stage-writing">{result_label}<textarea name="result" rows="5" maxlength="5000">{escape(values.get("result", ""))}</textarea></label>'
                 if number == 5:
                     html += f'<label>Ссылка на презентацию<input type="url" name="presentation_url" maxlength="2000" placeholder="https://…" value="{escape(values.get("presentation_url", ""), quote=True)}"></label><p>Откройте учителю доступ к презентации.</p>'
                 names = ', '.join(escape(name) for name in upload_names[:FILE_COUNT])
                 reselect = (f'<p>Выберите вложения заново: {names}.</p>' if names else '')
                 save_icon = icon('save') if inline_editor else ''
                 send_icon = icon('send') if inline_editor else ''
-                html += f'''<label>Файлы для сдачи<input type="file" name="attachments" multiple
+                html += f'''<label class="stage-attach">Файлы для сдачи<input type="file" name="attachments" multiple
                     aria-describedby="attachment-help-{number} attachment-error-{number}"
                     data-text-types="{' '.join(sorted(OFFICE | PLAIN | {'xlsx'}))}" data-image-types="{' '.join(sorted(RICH - {'xlsx', 'pdf'}))}"
                     data-file-count="{FILE_COUNT}" data-file-limit="{FILE_SIZE}" data-total-limit="{TOTAL_SIZE}"></label>

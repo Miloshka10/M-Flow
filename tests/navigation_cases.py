@@ -328,7 +328,7 @@ class NavigationCases:
     def test_project_navigation_is_shared_and_keeps_access_checks(self):
         self.sign_in(3)
         before = self.database_snapshot()
-        for suffix in ('', '/team', '/stages', '/defense', '/assessment'):
+        for suffix in ('', '/team', '/stages', '/defense', '/assessment', '/materials'):
             page = self.client.get('/project/2' + suffix)
             self.assertEqual(page.status_code, 200)
             nav = page.text.split('<nav class="project-navigation"')[1].split('</nav>')[0]
@@ -360,7 +360,8 @@ class NavigationCases:
             self.assertEqual([a['data-nav-key'] for a in Links(sidebar).items], expected)
             self.assertIn(f'href="{target}" class="back"', page)
             nav = page.split('<nav class="project-navigation"')[1].split('</nav>')[0]
-            self.assertEqual(nav.count('data-project-tab='), 5)
+            self.assertEqual(nav.count('data-project-tab='), 6)
+            self.assertIn('href="/project/2/materials" data-project-tab="materials"', nav)
             self.assertIn('href="/project/2/history" data-project-tab="history"', nav)
             self.assertIn('/project/2/history', page)
             self.assertIn('/project/2/assessment', self.client.get('/project/2/preparation').text)

@@ -7,6 +7,150 @@ from submission_attachments import FILE_SIZE
 
 
 class WorkHistoryCases:
+    def test_editor_detects_first_criterion_added_while_writing(self):
+        self.sign_in(3)
+        html = self.client.get('/next/project/2?stage=1').text
+        version = re.search('name="criteria_version" value="([a-f0-9]+)"', html)[1]
+        self.sign_in(1)
+        added = self.post('/project/2/criteria', data=dict(action='add', number='1', title='Метод измерения'))
+        self.assertEqual(added.status_code, 302)
+        self.sign_in(3)
+        url = '/project/2/stages'
+        values = dict(number='1', revision='0', criteria_version=version, result='Полевой опыт', action='save')
+        draft = self.post(url, data=values, headers={'X-M-Flow-Draft': '1'})
+        self.assertEqual(draft.status_code, 409)
+        self.assertIn('Критерии изменились', draft.json['error'])
+        rejected = self.post(url, data=dict(values, action='submit', return_to='/next/project/2?stage=1'))
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn('Полевой опыт', rejected.text)
+        self.assertIn('Метод измерения', rejected.text)
+        self.assertIn('Ваш ввод не сохранён', rejected.text)
+        with closing(self.module.get_db()) as db:
+            self.assertIsNone(db.execute('SELECT 1 FROM project_stages WHERE project_id=2').fetchone())
+
+    def test_quick_save_is_text_only_keeps_submission_history_and_rejects_stale_revisions(self):
+        self.sign_in(3)
+        url = '/project/2/stages'
+        headers = {'X-M-Flow-Draft': '1'}
+        draft = dict(number=1, revision='0', result='Старт', action='save')
+        self.assertIn(self.client.post(url, data=draft, headers=headers).status_code, (400, 403))
+        first = self.post(url, data=draft, headers=headers)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json['revision'], '1')
+        self.assertNotIn('Старт', first.text)
+        self.assertIn('no-store', first.headers['Cache-Control'])
+        before = self.database_snapshot()
+        for changes, status in ((dict(result='Старая версия'), 409),
+                                (dict(revision='1', action='submit'), 400),
+                                (dict(revision='1', result='a'*5001), 400),
+                                (dict(revision='1', attachments=(BytesIO(b'nothing'), 'bad.txt')), 400)):
+            response = self.post(url, data=dict(draft, **changes), headers=headers)
+            self.assertEqual(response.status_code, status)
+            self.assertIn('error', response.json)
+        self.sign_in(1)
+        self.assertEqual(self.post(url, data=draft, headers=headers).status_code, 400)
+        self.sign_in(2)
+        self.assertEqual(self.post(url, data=draft, headers=headers).status_code, 403)
+        self.assertEqual(self.database_snapshot(), before)
+        self.sign_in(3)
+        next_save = self.post(url, data=dict(draft, revision='1', result='Изменено'), headers=headers)
+        self.assertEqual(next_save.json['revision'], '2')
+        self.assertIn('Изменено', self.client.get('/next/project/2').text)
+        self.assertEqual(self.history_rows(2), [])
+        self.assertEqual(self.post(url, data=dict(draft, revision='2', action='submit')).status_code, 302)
+        self.assertEqual(len(self.history_rows(2)), 1)
+        self.assertEqual(self.post(url, data=dict(draft, revision='3'), headers=headers).status_code, 409)
+
+    def test_material_library_latest_files_notes_search_and_exact_submission_diff(self):
+        self.history_stage(project=2, result='Проверили один <метод>.', attachments=[
+            (BytesIO(b'Original'), 'Замеры.txt'), (BytesIO(b'Old'), 'Gone.bin')])
+        self.sign_in(1)
+        first = self.history_rows(2)[0]['id']
+        with closing(self.module.get_db()) as conn:
+            file_id = conn.execute('SELECT MIN(id) FROM submission_attachments WHERE history_id=?', (first,)).fetchone()[0]
+        path = f'/project/2/attachments/{file_id}'
+        ticket = re.search(r'name="ticket" value="([^"]+)', self.client.get(path + '/preview').text)[1]
+        note = self.post(path + '/notes', data=dict(ticket=ticket, message='Единицы?', location='Таблица')).location
+        self.history_stage(user=1, project=2, revision=1, action='return', teacher_comment='Добавь <сравнение>')
+        self.history_stage(project=2, revision=2, result='Проверили два <метода>.', attachments=[
+            (BytesIO(b'Updated'), 'Замеры.txt'), (BytesIO(b'New'), 'New.bin')])
+        _, decision, last = self.history_rows(2)
+        url = '/project/2/materials'
+        compare = f'/project/2/history/compare/{last["id"]}'
+        before = self.database_snapshot()
+        for uid in (1, 3):
+            self.sign_in(uid)
+            page = self.client.get(url)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn('no-store', page.headers['Cache-Control'])
+            self.assertIn('New.bin', page.text)
+            self.assertIn(compare, page.text)
+            self.assertNotIn('Gone.bin', page.text)
+            self.assertNotIn('Updated', page.text)
+            self.assertIn('Gone.bin', self.client.get(url+'?scope=all').text)
+            self.assertNotIn('New.bin', self.client.get(url+'?scope=notes').text)
+            self.assertIn(note, self.client.get(url+'?scope=notes').text)
+            query = self.client.get(url, query_string={'q':'заМЕРы', 'work':'stage-1', 'scope':'all'})
+            self.assertEqual(query.text.count('class="library-item"'), 2)
+            self.assertNotIn('Gone.bin', query.text)
+            self.assertNotIn('Замеры.txt', self.client.get(url+'?work=stage-2').text)
+            self.assertIn('Открыть запись', self.client.get('/next/project/2?tab=history').text)
+            self.assertIn(compare, self.client.get('/project/2/history').text)
+            page = self.client.get(compare)
+            self.assertEqual(page.status_code, 200)
+            for marked in ('<del>', '<ins>', 'Добавь &lt;сравнение&gt;', 'Изменён', 'Удалён', 'Добавлен', 'Изменений в файлах 3'):
+                self.assertIn(marked, page.text)
+            self.assertNotIn('<метод>', page.text)
+            self.assertIn('no-store', page.headers['Cache-Control'])
+            for other in (first, decision['id']):
+                self.assertEqual(self.client.get(f'/project/2/history/compare/{other}').status_code, 404)
+            for base in (decision['id'], last['id']):
+                self.assertEqual(self.client.get(compare + f'?base={base}').status_code, 404)
+            self.assertEqual(self.client.get(compare + '?base=oops').status_code, 400)
+            self.assertEqual(self.client.get(compare.replace('/2/', '/1/')).status_code, 404)
+            self.assertEqual(self.client.get(url+'?scope=bad').status_code, 400)
+            self.assertEqual(self.client.get(url+'?work=stage-7').status_code, 400)
+        self.sign_in(2)
+        for endpoint in (compare, url):
+            denied = self.client.get(endpoint)
+            self.assertEqual(denied.status_code, 403)
+            self.assertNotIn('Замеры.txt', denied.text)
+        self.assertEqual(self.database_snapshot(), before)
+        self.sign_in(1)
+        with closing(self.module.get_db()) as conn:
+            conn.execute('DELETE FROM project_members WHERE project_id=2 AND user_id=1')
+            conn.commit()
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.get(compare).status_code, 403)
+        self.assertEqual(self.client.get(path + '/preview').status_code, 404)
+
+    def test_material_library_bounded_pages_and_non_adjacent_comparison(self):
+        for i in range(4):
+            self.history_stage(revision=i*2, result=f'Вариант {i+1}', attachments=[
+                (BytesIO(b'contents'), f'Файл {i}-{n}.txt') for n in range(4)])
+            if i < 3:
+                self.history_stage(user=1, revision=i*2+1, action='return', teacher_comment=f'Вопрос {i+1}')
+        entries = self.history_rows()
+        url = '/project/1/materials?scope=all&work=stage-1'
+        page = self.client.get(url).text
+        self.assertEqual(page.count('class="library-item"'), 12)
+        self.assertIn('page=2#files', page)
+        self.assertNotIn('Файл 0-1', page)
+        self.assertIn('Файл 0-1', self.client.get(url + '&page=2').text)
+        self.assertIn('К первой странице', self.client.get(url + '&page=3').text)
+        path = f'/project/1/history/compare/{entries[-1]["id"]}?base={entries[0]["id"]}'
+        diff = self.client.get(path)
+        self.assertEqual(diff.status_code, 200)
+        comment = diff.text.split('<aside class="comparison-comment">')[1].split('</aside>')[0]
+        self.assertIn('Вопрос 1', comment)
+        self.assertNotIn('Вопрос 3', comment)
+        self.assertIn('Файл 0-1', diff.text)
+        self.assertIn('Файл 3-1', diff.text)
+        self.assertNotIn('Файл 2-1', diff.text)
+        self.history_stage(user=1, revision=7, action='return', teacher_comment='Последняя правка')
+        self.history_stage(revision=8, result='Убрали файлы')
+        self.assertIn('В последней сдаче материалов нет', self.client.get('/project/1/materials').text)
+
     def test_file_note_permissions_retries_and_resolution_in_new_attempt(self):
         project = '/project/2'
         self.history_stage(project=2, result='First', attachments=[(BytesIO(b'Original'), 'first.txt')])

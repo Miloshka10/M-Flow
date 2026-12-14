@@ -1,0 +1,64 @@
+<link rel="stylesheet" href="/static/project-materials.css?v=1">
+<main class="project-library" id="main-content">
+  <nav class="library-crumbs" aria-label="Навигация по проекту">
+    <a href="/next/project/{{ pid }}">{{ icon('arrow-left')|safe }} {{ name }}</a>
+  </nav>
+  <h1>Материалы проекта</h1>
+  {{ navigation|safe }}
+  <form method="get" class="library-search" role="search">
+    <input type="hidden" name="scope" value="{{ data.scope }}">
+    <label>{{ icon('search')|safe }}<input type="search" name="q" maxlength="100" placeholder="Название, ссылка или автор"
+        value="{{ data.query }}" aria-label="Название, ссылка или автор"></label>
+    <select name="work" aria-label="Этап проекта">
+      {% for key, title in works.items() %}
+      <option value="{{ key }}" {% if key == data.work %}selected{% endif %}>{{ title }}</option>
+      {% endfor %}
+    </select>
+    <button>Найти</button>
+    {% if data.query or data.work != 'all' %}<a href="/project/{{ pid }}/materials">Сбросить</a>{% endif %}
+  </form>
+  <nav class="library-tabs" aria-label="Версии материалов">
+    {% for key, label, count, href in data.tabs %}
+    <a href="{{ href }}" {% if key == data.scope %}aria-current="page"{% endif %}>{{ label }} <b>{{ count }}</b></a>
+    {% endfor %}
+  </nav>
+  <section id="files" tabindex="-1" aria-label="Файлы и ссылки">
+    {% for m in data.rows %}
+    <article class="library-item" id="material-{{ loop.index }}">
+      <div class="library-type" aria-hidden="true">{{ icon('link' if m.link else 'document')|safe }}</div>
+      <div class="library-file">
+        <h2><a href="{{ m.href }}"{% if m.link %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ m.name }}
+          {% if m.link %}{{ icon('external')|safe }}{% endif %}</a></h2>
+        <span>{{ m.when }}{% if m.author %} · {{ m.author }}{% endif %}{% if m.size %} · {{ m.size }}{% endif %}</span>
+        {% if m.note %}<a class="library-note" href="{{ m.note }}">{{ icon('review')|safe }} К замечанию учителя</a>{% endif %}
+      </div>
+      <div class="library-version">
+        <a href="/project/{{ pid }}/history?work={{ m.work }}&amp;entry={{ m.entry }}#history-event-{{ m.entry }}">
+          {{ works[m.work] }} · Сдача №{{ m.attempt }}</a>
+        {% if not m.current %}<small>Прошлая версия</small>{% endif %}
+        {% if m.attempt > 1 %}<a class="library-compare" href="/project/{{ pid }}/history/compare/{{ m.entry }}">Что изменилось</a>{% endif %}
+      </div>
+      <nav class="library-actions" aria-label="Действия с материалом {{ m.name }}">
+        {% if m.link %}
+        <a href="{{ m.url }}" target="_blank" rel="noopener noreferrer">Открыть {{ icon('external')|safe }}</a>
+        {% else %}
+        {% if m.preview %}<a href="{{ m.href }}">Просмотр</a>{% endif %}
+        <a href="{{ m.url }}" aria-label="Скачать {{ m.name }}" title="Скачать {{ m.name }}">{{ icon('download')|safe }}{% if not m.preview %} Скачать{% endif %}</a>
+        {% endif %}
+      </nav>
+    </article>
+    {% else %}
+    <div class="library-empty">
+      {{ icon('folder')|safe }}
+      {% if data.beyond %}<h2>На этой странице нет материалов</h2><a href="{{ data.first }}">К первой странице</a>
+      {% elif data.scope == 'notes' and data.total %}<h2>Открытых замечаний нет</h2><a href="{{ data.all_url }}">Все версии</a>
+      {% elif data.total %}<h2>В последней сдаче материалов нет</h2><a href="{{ data.all_url }}">Открыть прошлые версии</a>
+      {% elif data.query or data.work != 'all' %}<h2>Ничего не найдено</h2><a href="/project/{{ pid }}/materials?scope=all">Снять фильтры</a>
+      {% else %}<h2>Здесь появятся файлы и ссылки</h2>
+      <p>Они сохранятся, когда команда отправит работу учителю.</p>
+      <a href="/next/project/{{ pid }}">Вернуться в проект {{ icon('arrow')|safe }}</a>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% if not data.beyond %}{{ data.links|safe }}{% endif %}
+</main>

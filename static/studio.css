@@ -240,3 +240,43 @@ body[data-linear-view] .studio-tool a.studio-tool-link {color:var(--flow-accent)
   .project-studio .lw-viewbar {padding:0 10px;}
   .project-studio .desk-team-link svg {display:none;}
 }
+
+.studio-event-links { display:flex; align-items:center; flex-wrap:wrap; gap:4px 20px; }
+.project-studio .studio-event-links a { display:inline-flex; align-items:center; min-height:44px; gap:8px; color:var(--flow-accent); font-weight:550; font-size:14px; }
+.project-studio .studio-event-links a:hover { text-decoration:underline; text-underline-offset:4px; }
+@media (max-width:530px) {
+  .project-studio .lw-tabs { gap:10px; }
+  .project-studio .lw-tabs a { font-size:13px; gap:4px; }
+  .project-studio .lw-tabs svg { display:none; }
+}
+@media (max-width:380px) {
+  .project-studio .lw-tabs .studio-library span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .project-studio .lw-tabs .studio-library svg { display:block; }
+  .project-studio .lw-tabs .studio-library { min-width:34px; justify-content:center; }
+}
+
+.project-studio .desk-count.near-limit { color:var(--studio-warning); font-weight:600; }
+.project-studio .ln-stage-editor .stage-writing textarea {
+  field-sizing:content;
+  min-height:180px;
+  max-height:60dvh;
+  transition:border-color .15s;
+}
+.project-studio.focus-mode .ln-stage-editor .stage-writing textarea { min-height:42dvh; max-height:68dvh; }
+.project-studio .ln-stage-editor .stage-writing { gap:8px; }
+.project-studio .ln-stage-editor form:has(.stage-text-tools) { row-gap:12px; }
+.project-studio .stage-attach { padding-top:10px; border-top:1px solid var(--lx-line); }
+.project-studio .stage-attach input[type=file] { min-height:54px; }
+.project-studio .ln-stage-editor .stage-attach input[type=file]:hover { border-color:var(--flow-accent); }
+.project-studio .ln-stage-editor .stage-actions { margin-top:6px; gap:8px; }
+.project-studio .ln-stage-editor .criterion-form { border-top:1px solid var(--lx-line); padding-top:18px; }
+.project-studio .ln-stage-editor .criterion-form h4 { font-size:15px; margin:0 0 6px; }
+.project-studio .ln-stage-editor .criterion-form > p { font-size:14px; color:var(--lx-muted); margin:0 0 14px; }
+.project-studio .ln-stage-editor .criterion-fields { padding:14px; border:1px solid var(--lx-line); border-radius:10px; min-width:0; }
+.project-studio .ln-stage-editor .criterion-fields legend { font-size:14px; font-weight:600; padding:0 5px; }
+.project-studio .ln-stage-editor .criterion-fields select { min-width:0; max-width:100%; min-height:44px; }
+@media (max-width:520px) {
+  .project-studio .ln-stage-editor .stage-writing { grid-template-columns:1fr; }
+  .project-studio .ln-stage-editor .stage-writing .desk-count { font-size:12px; }
+  .project-studio .ln-stage-editor .stage-writing textarea { min-height:158px; }
+}

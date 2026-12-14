@@ -89,11 +89,12 @@ def stage_feedback_url(project_id, number, decision_id):
 def project_navigation(project_id, active='overview'):
     base = f'/project/{project_id}'
     links = [('overview', base, 'Обзор'), ('tasks', base + '/stages', 'Работа над проектом'), ('team', base + '/team', 'Команда'),
-             ('finish', base + '/finish', 'Защита и результат'), ('history', base + '/history', 'История')]
+             ('materials', base + '/materials', 'Материалы'), ('history', base + '/history', 'История'),
+             ('finish', base + '/finish', 'Защита и результат')]
     section = 'finish' if active in ('preparation', 'defense', 'assessment', 'passport') else 'tasks' if active == 'stages' else 'overview' if active == 'criteria' else active
     nav = '<nav class="project-navigation" aria-label="Разделы проекта">' + ''.join(
         f'<a href="{href}" data-project-tab="{key}"' + (' aria-current="page"' if key == section else '')
-        + f'>{icon("video" if key == "finish" else key)}<span>{label}</span></a>' for key, href, label in links)
+        + f'>{icon("video" if key == "finish" else "folder" if key == "materials" else key)}<span>{label}</span></a>' for key, href, label in links)
     nav += '</nav>'
     if section == 'finish' and active != 'finish':
         finish_icons = {'finish': 'overview', 'passport': 'document', 'preparation': 'tasks', 'defense': 'video', 'assessment': 'assessment'}

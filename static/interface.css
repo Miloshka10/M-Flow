@@ -624,7 +624,6 @@ html body.mf-v2 .ui-error-page .back { margin-top:18px; }
   html body.mf-v2 .project-navigation { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; background:var(--mf-panel); border:0; border-radius:10px; padding:4px; margin:17px 0 23px; }
   html body.mf-v2 .project-navigation>a { border:0; border-radius:7px; display:flex; justify-content:center; text-align:center; padding:10px 5px; min-height:44px; font-size:12px; }
   html body.mf-v2 .project-navigation>a[aria-current] { background:var(--mf-card); }
-  html body.mf-v2 .project-navigation>a:nth-child(5) { grid-column:2/4; }
   html body.mf-v2 .project-navigation .ui-project-history { grid-column:1/-1; min-height:36px; border-top:1px solid var(--mf-line); border-radius:0; font-size:12px; }
   html body.mf-v2 .ui-project-next .journey-feedback { padding:17px; }
   html body.mf-v2 .ui-progress-number { font-size:58px; }
@@ -671,7 +670,6 @@ html body.mf-v2 .ui-error-page .back { margin-top:18px; }
 }
 
 /* Unified project navigation: one work section replaces tasks + stages. */
-@media(max-width:600px){html body.mf-v2 .project-navigation>a:nth-child(2){grid-column:2/4}html body.mf-v2 .project-navigation>a:nth-child(3){grid-column:1}html body.mf-v2 .project-navigation>a:nth-child(4){grid-column:2/4}html body.mf-v2 .project-navigation .ui-project-history{grid-column:1/-1}}
 
 html body.mf-v2 button.theme-toggle{background:transparent;color:var(--mf-muted);padding:0}
 html body.mf-v2 button.theme-toggle:hover{background:var(--mf-panel);color:var(--mf-text)}
@@ -702,9 +700,6 @@ html body.mf-v2 .directory-search .action-link {justify-self:start;}
     display:flex; grid-column:span 2; justify-content:center; align-items:center;
     flex-direction:column; gap:4px; text-align:center; min-height:48px;
     padding:6px 3px; white-space:normal; line-height:1.26;
-  }
-  html body.mf-v2 .project-navigation>a:is([data-project-tab="finish"],[data-project-tab="history"]) {
-    grid-column:span 3; flex-direction:row;
   }
   html body.mf-v2 .project-navigation>a:focus-visible {outline-offset:-2px;}
 }

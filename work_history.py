@@ -110,7 +110,7 @@ def history_parameters(args):
 
 def recent_history(conn, pid):
     """Read the latest tracked events for the project overview."""
-    return conn.execute("""SELECT event, kind, number, attempt, actor_name, author_name, recorded_at, comment
+    return conn.execute("""SELECT id, event, kind, number, attempt, actor_name, author_name, recorded_at, comment
         FROM work_history WHERE project_id=? ORDER BY id DESC LIMIT ?""", (pid, PAGE_SIZE)).fetchall()
 
 
@@ -166,7 +166,7 @@ def _render_event(row, analysis=None, criteria=(), *, selected=False, student=Fa
     old = row['event'] == 'legacy'
     date = ('Последнее известное обновление: ' + format_timestamp(row['source_updated_at'])) if old else format_timestamp(row['recorded_at'])
     actor = f'<p class="t-muted">{escape(row["actor_name"])}</p>' if row['actor_name'] else ''
-    author = f'<p class="t-muted">Автор записи: {escape(row["author_name"])}</p>' if row['author_name'] else ''
+    author = f'<p class="t-muted">Автор записи: {escape(row["author_name"])}</p>' if row['author_name'] and row['author_name'] != row['actor_name'] else ''
     reviewer = f'<p class="t-muted">Учитель сохранённого решения: {escape(row["reviewer_name"])}</p>' if old and row['reviewer_name'] else ''
     comment = f'<aside class="history-comment"><strong>{"Сохранённый комментарий" if old else "Решение учителя"}</strong><p tabindex="0" aria-label="Комментарий учителя; длинный текст можно прокрутить">{escape(row["comment"])}</p></aside>' if row['comment'] else ''
     if row['event'] == 'accept' and not row['comment']:
@@ -186,22 +186,24 @@ def _render_event(row, analysis=None, criteria=(), *, selected=False, student=Fa
     if student and selected and row['kind'] == 'stage':
         stage_url = stage_editor_url(row['project_id'], row['number'])
     action = f'<p><a href="{stage_url}">К результату этапа</a></p>' if selected and row['kind'] == 'stage' else ''
+    if row['event'] == 'submit' and row['attempt'] > 1:
+        action = (f'<a class="history-compare" href="/project/{row["project_id"]}/history/compare/{row["id"]}">'
+                  f'{icon("history")} Сравнить с прошлой сдачей {icon("arrow")}</a>') + action
     return f'''<article class="history-event" data-history-event="{row['event']}"{anchor}><span class="eyebrow">{event_context(row)}</span>
         <h2>{EVENTS[row['event']]}</h2><p class="t-muted">{date}</p>{actor}{author}{reviewer}{explanation}
-        <details><summary data-ui-icon="history">Материалы этой записи</summary><p class="history-text" tabindex="0">{escape(row['result'] or 'Текст не указан.')}</p>{resource}{files}</details>
+        <details{' open' if selected else ''}><summary data-ui-icon="history">Материалы этой записи</summary><p class="history-text" tabindex="0">{escape(row['result'] or 'Текст не указан.')}</p>{resource}{files}</details>
         {render_history_notes(row['project_id'], criteria, expanded=selected)}{report}{comment}{action}</article>'''
 
 
 def render_history(pid, data, work, *, student=False):
     options = ''.join(f'<option value="{key}" {"selected" if key == work else ""}>{label}</option>' for key,label in WORKS.items())
-    html = CRITERIA_STYLE + '<link rel="stylesheet" href="/static/work-history.css?v=20261125-feedback">'
+    html = CRITERIA_STYLE + '<link rel="stylesheet" href="/static/work-history.css?v=20261214">'
     if data.get('entry'):
         html += f'<p><a href="/project/{pid}/history?work={work}">Вся история этой работы</a></p>'
     else:
-        html += f'''<p class="history-intro">Здесь сохраняются отправленные версии и решения учителя. Изменения черновиков не записываются.
-        Номера отправок учитывают только новые сдачи после включения истории. Ранее перезаписанные версии восстановить нельзя.</p>
+        html += f'''<p class="history-intro">В истории только сдачи и решения учителя. Черновики видны в редакторе.</p>
         <form class="history-filters" method="get"><label>Работа<select name="work">{options}</select></label><button data-ui-icon="filter">Показать</button></form>
-        <p class="t-muted">Записей: {data['total']} · Страница {data['page']} из {data['pages']}. Новые события сверху.</p>'''
+        <p class="t-muted">Записей: {data['total']} · Страница {data['page']} из {data['pages']}</p>'''
     analyses = data.get('analyses', {})
     criteria = data.get('criterion_notes', {})
     html += ''.join(_render_event(row, analyses.get(row['id']), criteria.get(row['id'], ()),

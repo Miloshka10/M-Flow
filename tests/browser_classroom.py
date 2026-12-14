@@ -143,10 +143,12 @@ def exercise(browser, base):
     real_analysis = os.environ.get('M_FLOW_TEST_OLLAMA') == '1'
     criterion = 'В PDF приведены три показания датчика A'
     teacher = browser.new_page()
-    student = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+    student = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True).new_page()
     outsider = browser.new_page()
+    page_errors = []
     for page in (teacher, student, outsider):
         page.set_default_timeout(8000)
+        page.on('pageerror', lambda error: page_errors.append(str(error)))
     # Registration itself is part of the end-to-end rehearsal.
     for role, username, landing in [('teacher', 'teacher-smoke', '/teacher'), ('student', 'student-smoke', '/')]:
         signup = browser.new_page(viewport={'width': 390, 'height': 844})
@@ -257,6 +259,10 @@ def exercise(browser, base):
     student.goto(base + editor_path)
     result_field = student.locator('textarea[name="result"]')
     evidence_note = student.locator('textarea[name^="evidence_note_"]')
+    # The same pupil opens an older copy before the team draft changes.
+    older = student.context.new_page()
+    older.goto(base + editor_path)
+    older.locator('textarea[name=result]').fill('Текст из другой вкладки <тест>')
     result_field.fill('Черновик результатов')
     student.locator('[data-tab=tasks]').click()
     student.go_back()
@@ -274,6 +280,14 @@ def exercise(browser, base):
     expect(result_field).to_have_value('Черновик результатов')
     expect(evidence_note).to_have_value('Пояснение из черновика')
     expect(student.get_by_text('Текст восстановлен.', exact=False)).to_have_count(0)
+    older.locator('textarea[name=result]').press('Control+s')
+    expect(older.locator('[data-state=error].form-unsaved-note')).to_contain_text('уже изменён')
+    older.once('dialog', lambda dialog: dialog.accept())
+    older.reload()
+    expect(older.locator('textarea[name=result]')).to_have_value('Черновик результатов')
+    older.locator('.stage-recovery summary').click()
+    expect(older.locator('.stage-recovery pre').first).to_have_text('Текст из другой вкладки <тест>')
+    older.close()
     student.get_by_label('Файлы для сдачи').set_input_files(
         {'name': 'empty.txt', 'mimeType': 'text/plain', 'buffer': b''})
     student.get_by_role('button', name='Отправить учителю').click()
@@ -294,6 +308,23 @@ def exercise(browser, base):
     expect(evidence_file.locator('option:checked')).to_have_text('report.pdf')
     evidence_note.fill('Пока есть один замер.')
     student.get_by_label('Файл для критерия').select_option(label='measurements.txt')
+    # Saving text in place must not upload the provisional files or change their order.
+    result_field.fill('Первый результат замеров')
+    with student.expect_request(lambda r: r.url.endswith('/stages') and r.method == 'POST') as sent:
+        result_field.press('Control+s')
+    assert 'measurements.txt' not in sent.value.post_data
+    assert sent.value.headers.get('x-m-flow-draft') == '1'
+    expect(student.locator('.form-unsaved-note')).to_contain_text('Файлы выбраны и ждут отправки')
+    expect(evidence_file.locator('option:checked')).to_have_text('measurements.txt')
+    student.locator('.stage-preview-button').click()
+    assert not page_errors, page_errors
+    expect(student.locator('dialog.stage-preview[open]')).to_be_visible()
+    preview = student.get_by_role('dialog', name='Предпросмотр сдачи')
+    for item in (criterion, 'Первый результат замеров', 'measurements.txt', 'report.pdf', 'Пока есть один замер.'):
+        expect(preview).to_contain_text(item)
+    preview.get_by_role('button', name='К отправке').click()
+    expect(preview).to_be_hidden()
+    assert student.get_by_label('Файлы для сдачи').evaluate('input => input.files.length') == 2
     submit_stage(student, 'Первый результат замеров')
     teacher.goto(base + editor_path)
     expect(teacher.locator('.desk-submission')).to_contain_text('student-smoke')
@@ -365,6 +396,18 @@ def exercise(browser, base):
     student.get_by_label('Файлы для сдачи').set_input_files(files)
     student.get_by_label('Файл для критерия').select_option(label='report.pdf')
     submit_stage(student, 'Средняя температура 20 градусов Цельсия', revision=True)
+    student.locator('.studio-library').click()
+    expect(student.locator('.library-item').first).to_be_visible()
+    student.locator('.library-tabs a[href*="scope=notes"]').click()
+    expect(student.locator('.library-note')).to_be_visible()
+    student.locator('.library-note').click()
+    expect(student.locator('.material-note').first).to_contain_text('Подпиши оси графика')
+    student.goto(base + project_path + '/materials')
+    student.locator('.library-compare').first.click()
+    expect(student.locator('.comparison-side').first).to_contain_text('Первый результат замеров')
+    expect(student.locator('.comparison-side').last).to_contain_text('Средняя температура 20 градусов Цельсия')
+    expect(student.locator('.comparison-side').last).to_contain_text('Изменён')
+    print('PASS: stale team draft recovery, quick save, submission preview, material notes and comparison.')
     teacher.goto(assignment_url)
     if real_analysis:
         teacher.get_by_role('checkbox', name='Разобрать · student-smoke').check()

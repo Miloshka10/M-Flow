@@ -103,12 +103,16 @@ def configure(conn, project_id, user, form):
         raise
 
 
+class CriteriaChanged(ValueError):
+    """The form and the current set of criteria do not describe the same work."""
+
+
 def _validate_fields(form, criteria, prefixes):
     allowed = {f'{prefix}{r["id"]}' for r in criteria for prefix in prefixes}
     version = form.get('criteria_version')
     if ((version is not None and version != _version(criteria)) or
             any(key.startswith(prefixes) and key not in allowed for key in form)):
-        raise ValueError('Критерии изменились. Откройте актуальную форму этапа.')
+        raise CriteriaChanged('Критерии изменились. Обновите страницу и проверьте пояснения.')
 
 
 def _version(criteria):
@@ -362,7 +366,8 @@ def render_manage(project_id, groups, stages, teacher, token, selected):
 
 def student_fields(criteria, values=None, upload_names=()):
     if not criteria:
-        return ''
+        # A teacher may add the first criterion while a pupil is writing.
+        return version_field(criteria)
     items = []
     for row in criteria:
         cid = row['id']

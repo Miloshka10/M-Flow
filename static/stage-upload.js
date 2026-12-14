@@ -34,6 +34,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const editable = typeof DataTransfer === 'function' && 'items' in DataTransfer.prototype
       && Boolean(Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'files')?.set);
 
+    if (editable) {
+      const area = upload.closest('label');
+      area.addEventListener('dragover', event => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        area.classList.add('receiving-files');
+      });
+      area.addEventListener('dragleave', event => {
+        if (!area.contains(event.relatedTarget)) area.classList.remove('receiving-files');
+      });
+      area.addEventListener('drop', event => {
+        area.classList.remove('receiving-files');
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        // Keep the existing order and the evidence selected for each criterion.
+        replaceFiles([...upload.files, ...event.dataTransfer.files]);
+      });
+    }
+
     // The server identifies evidence by its position in the submitted file list.
     function replaceFiles(files, removedIndex = -1) {
       const transfer = new DataTransfer();
@@ -77,14 +97,14 @@ document.addEventListener('DOMContentLoaded', () => {
       files.forEach((file, index) => {
         const item = document.createElement('div');
         const name = document.createElement('span');
-        name.textContent = file.name;
+        name.textContent = file.name + ' · ' + Math.ceil(file.size / 1024) + ' КБ';
         const mode = document.createElement('small');
         const ext = file.name.includes('.') ? file.name.split('.').pop().trim().toLowerCase() : '';
         const text = upload.dataset.textTypes.split(' ').includes(ext);
         const image = upload.dataset.imageTypes.split(' ').includes(ext);
-        mode.textContent = ext === 'pdf' ? 'ИИ · текст или распознавание скана'
-          : image ? 'ИИ · попытка распознать текст'
-          : text ? 'ИИ · извлечение текста' : 'Только скачивание учителем';
+        mode.textContent = ext === 'pdf' ? 'PDF · текст или распознавание скана'
+          : image ? 'Изображение · распознавание текста'
+          : text ? 'Документ · извлечение текста' : 'Оригинал для скачивания';
         name.append(mode);
         item.append(name);
         if (editable) {

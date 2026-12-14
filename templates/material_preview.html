@@ -1,5 +1,7 @@
-<link rel="stylesheet" href="/static/material-notes.css">
+<link rel="stylesheet" href="/static/material-notes.css?v=2">
 <main class="team-page material-preview">
+  <nav class="material-return" aria-label="Вернуться к работе"><a href="/project/{{ pid }}/materials?work=stage-{{ file.number }}&amp;scope=all">← Материалы этапа</a>
+    <a href="/project/{{ pid }}/history?entry={{ file.history_id }}#history-event-{{ file.history_id }}">Запись о сдаче</a></nav>
   <h1>{{ file.filename }}</h1>
   <p>Этап {{ file.number }} · Сдача №{{ file.attempt }} · <a href="{{ path }}">Скачать оригинал</a></p>
   {{ content|safe }}
