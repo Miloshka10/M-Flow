@@ -13,6 +13,7 @@ from flask import (
     render_template
 )
 import os
+import owner_console
 import mimetypes
 from contextlib import closing, nullcontext
 from database import DATABASE_ERRORS
@@ -381,6 +382,7 @@ def _prepare_database(conn):
     submission_analysis.initialize_analysis(conn)
     initialize_notifications(conn)
     initialize_auth(conn)
+    owner_console.initialize(conn)
     account_mail.initialize_mail(conn)
     initialize_supervision(conn)
     initialize_groups(conn)
@@ -534,7 +536,8 @@ def get_current_user():
             """
             SELECT id, username, role
             FROM users
-            WHERE id = ? AND EXISTS (SELECT 1 FROM auth_sessions s
+            WHERE id = ? AND NOT EXISTS (SELECT 1 FROM owner_blocks b WHERE b.user_id=users.id)
+              AND EXISTS (SELECT 1 FROM auth_sessions s
                 WHERE s.user_id=users.id AND s.token_hash=? AND s.expires>?)
             """,
             (session["user_id"], fingerprint(SECRET_KEY, 'session', session['auth_token']), int(time.time()))
@@ -1331,6 +1334,11 @@ def profile_email():
     return response
 
 
+@app.route("/profile/manage", methods=["GET", "POST"])
+def manage_site():
+    return owner_console.view(get_current_user(), get_db, csrf_token, auth_attempt, SECRET_KEY)
+
+
 @app.route("/profile", methods=["GET", "POST"])
 @login_required
 def profile():
@@ -1353,7 +1361,8 @@ def profile():
     with closing(get_db()) as conn:
         email = account_mail.email_for(conn, user['id'])
     body = profile_panel(user, len(get_projects()), email, csrf_token(), message, error,
-                         ready=bool(app.config['MAIL_SETTINGS']))
+                         ready=bool(app.config['MAIL_SETTINGS']),
+                         owner=owner_console.eligible(user, email['email']))
     return render_page(PAGE_STYLE + account_assets() + f'<div class="container">{render_header(user)}{body}</div>')
 
 

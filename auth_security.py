@@ -181,6 +181,10 @@ def new_session(get_db, secret, user_id, previous=None, connection=None, expecte
     with (closing(get_db()) if connection is None else nullcontext(connection)) as conn:
         if connection is None:
             begin_auth_write(conn)
+        if conn.execute("SELECT 1 FROM owner_blocks WHERE user_id=?", (user_id,)).fetchone():
+            if connection is None:
+                conn.rollback()
+            return None
         if expected_password is not None:
             current = conn.execute('SELECT password FROM users WHERE id=?', (user_id,)).fetchone()
             if current is None or not hmac.compare_digest(current['password'], expected_password):

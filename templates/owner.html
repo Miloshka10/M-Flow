@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Управление сайтом · M-Flow</title><link rel="stylesheet" href="/static/owner.css?v=1"></head>
+{% macro fields(action) -%}
+<input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="action" value="{{ action }}">
+{% if version %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+{%- endmacro %}
+{% macro quick(action,label,danger=false) -%}
+<form method="post">{{ fields(action) }}<button class="{{ 'danger' if danger else 'secondary' }}">{{ label }}</button></form>
+{%- endmacro %}
+{% macro person(name,role) %}<span class="avatar" aria-hidden="true">{{ name[:1]|upper }}</span><span class="grow">{{ name }}<small>{{ 'Учитель' if role=='teacher' else 'Ученик' }}</small></span>{% endmacro %}
+{% set users=tab=='users' %}{% set audit=tab=='events' %}
+<body>
+<header><div class="bar"><a href="/profile" class="brand">M-FLOW<span>.</span></a><span class="crumb">/</span><a href="/profile">Мой профиль</a>
+{% if unlocked %}{{ quick('lock','Закрыть панель') }}{% endif %}</div></header>
+{% if not unlocked %}
+<main class="unlock"><div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg></div>
+<h1>Управление сайтом</h1><p>Dev · Доступ на 10 минут</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form method="post">{{ fields('unlock') }}<input type="hidden" autocomplete="username" name="username" value="Dev">
+<label>Пароль M-Flow<input name="password" type="password" required autocomplete="current-password" maxlength="256"></label><button>Открыть панель →</button></form>
+</main>
+{% elif conflict %}
+<main><h1>Изменения не сохранены</h1><p role="alert">{{ error }}</p><a class="back" href="{{ link() }}">← К списку</a></main>
+{% else %}
+<main><div class="line"><h1>Управление сайтом</h1><span class="badge">Dev · Владелец</span></div>
+<nav>{% for key,label,count in [('users','Пользователи',counts.people),('projects','Проекты',counts.projects),('events','Журнал',none)] %}
+<a href="{{ link(key,n=1) }}" {% if tab==key %}aria-current="page"{% endif %}>{{ label }}{% if count!=none %} <span>{{ count }}</span>{% endif %}</a>
+{% endfor %}</nav>
+{% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+{% if item %}
+<a class="back" href="{{ link() }}">← {{ 'Пользователи' if users else 'Проекты' }}</a>
+<div class="grid"><section><small>{{ 'Аккаунт' if users else 'Проект' }} #{{ item.id }}</small><h2>{{ item.name }}</h2>
+{% if users %}
+<p>{{ 'Учитель' if item.role=='teacher' else 'Ученик' }} · Сеансов {{ sessions }} · {{ 'Удалён' if item.retired else 'Доступ закрыт' if item.blocked else 'Активен' }}</p>
+<h3>Проекты · {{ item.total }}</h3>
+{% for p in projects %}<a class="row" href="{{ link('projects',p.id) }}"><span class="grow">{{ p.name }}<small>{{ 'Владелец' if p.owner_id==item.id else 'Участник' }}</small></span> ↗</a>
+{% else %}<p>Проектов пока нет</p>{% endfor %}
+{% else %}
+<p>Задач {{ item.total }} · Записей в истории {{ item.versions }}</p>
+<h3>Участники</h3>
+{% for m in members %}<a class="row" href="{{ link('users',m.id) }}">{{ person(m.username,m.role) }}{% if m.id==item.owner_id %}<small>Владелец</small>{% endif %} ↗</a>{% else %}<p>Нет участников</p>{% endfor %}
+<h3>Этапы</h3>
+{% for s in stages %}<details><summary>Этап {{ s.number }} · {{ {'todo':'Не начат','progress':'В работе','review':'На проверке','done':'Принят'}.get(s.state,'В работе') }}</summary><p class="copy">{{ s.result or 'Нет текста' }}</p>{% if s.teacher_comment %}<strong>Комментарий учителя</strong><p class="copy">{{ s.teacher_comment }}</p>{% endif %}</details>{% else %}<p>Этапы ещё не заполнены</p>{% endfor %}
+{% if tasks %}<h3>Задачи</h3>{% for t in tasks %}<div class="row"><span class="grow">{{ t.title }}<small>{{ t.username or 'Не назначена' }}</small></span><small>{{ {'todo':'К работе','progress':'В работе','done':'Готово','review':'На проверке'}.get(t.status,'В работе') }}</small></div>{% endfor %}{% endif %}
+{% endif %}
+</section><aside>
+{% if users and actor==item.id %}<h3>Владелец сайта</h3><p>Здесь нельзя изменить или удалить свой аккаунт.</p><a class="back" href="/profile">Перейти в профиль →</a>
+{% else %}
+{% if not item.retired %}<form method="post">{{ fields('rename') }}<label>{{ 'Логин' if users else 'Название проекта' }}<input name="name" value="{{ item.name }}" required minlength="{{ 3 if users else 1 }}" maxlength="{{ 30 if users else 80 }}"></label><button>Сохранить</button></form>
+{% if users %}<h3>Доступ</h3>
+<p>Изменение аккаунта завершит его сеансы.</p>
+{% if item.blocked %}{{ quick('unblock','Вернуть доступ') }}{% else %}{{ quick('revoke','Завершить все сеансы') }}{{ quick('block','Заблокировать',true) }}{% endif %}
+{% if not linked %}<details><summary>Изменить роль</summary><form method="post">{{ fields('role') }}<input type="hidden" name="role" value="{{ 'teacher' if item.role=='student' else 'student' }}"><button>Назначить {{ 'учителем' if item.role=='student' else 'учеником' }}</button></form></details>
+{% else %}<p>Учебные записи связаны с текущей ролью. Изменить её нельзя.</p>{% endif %}
+{% endif %}
+{% else %}<h3>Аккаунт удалён</h3><p>Логин сохранён для авторства работ. Вход и восстановление недоступны.</p>{% endif %}
+{% if not item.retired or not linked %}<details class="remove"><summary>Удалить {{ 'аккаунт' if users else 'проект' }}</summary>
+<form method="post">{{ fields('retire' if users and linked else 'delete') }}<p>{{ 'Будут удалены профиль, почта и данные для входа. Логин, авторство, проекты, оценки и связи с классами сохранятся. Пользователь утратит доступ к своим проектам.' if users and linked else 'Профиль и данные для входа будут удалены.' if users else 'Будут удалены задачи, файлы, история, защита и оценки проекта.' }} Отменить это действие нельзя.</p>
+<label>Введите «{{ item.name }}»<input name="confirm" required autocomplete="off"></label>
+<label class="check"><input type="checkbox" name="agree" value="yes" required> Подтверждаю удаление</label><button class="danger">Удалить навсегда</button></form></details>{% endif %}
+{% endif %}</aside></div>
+{% else %}
+{% if not audit %}<form class="filters" method="get"><input type="hidden" name="tab" value="{{ tab }}">
+<input type="search" name="q" value="{{ q }}" aria-label="Поиск" maxlength="80" placeholder="{{ 'Логин или номер' if users else 'Название, владелец или номер' }}">
+{% if users %}<select name="scope" aria-label="Показать">{% for val,label in [('','Все аккаунты'),('student','Ученики'),('teacher','Учителя'),('blocked','Заблокированы · '~counts.blocked),('retired','Удалённые')] %}<option value="{{ val }}" {% if scope==val %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% endif %}
+<button>Найти</button>{% if q or scope %}<a href="/profile/manage?tab={{ tab }}">Сбросить</a>{% endif %}</form>
+{% else %}<p>Действия владельца · Время московское</p>{% endif %}
+<section class="list">
+{% for r in rows %}
+{% if audit %}<div class="row"><span class="grow">{{ labels[r.action] }}<small>{{ 'Аккаунт' if r.kind=='users' else 'Проект' }} #{{ r.target }} · Dev</small></span><time>{{ r.stamp }}</time></div>
+{% else %}
+<a class="row" href="{{ link(uid=r.id) }}">
+{% if users %}{{ person(r.name,r.role) }}{% if r.retired %}<span class="closed">Удалён</span>{% elif r.blocked %}<span class="closed">Заблокирован</span>{% elif r.id==actor %}<span class="badge">Вы</span>{% endif %}
+{% else %}<span class="avatar">#</span><span class="grow">{{ r.name }}<small>{{ r.username or 'Без владельца' }}</small></span>{% endif %}
+<span class="count">{{ 'Проектов' if users else 'Задач' }} · {{ r.total }}</span><small>#{{ r.id }}</small><span aria-hidden="true">›</span></a>
+{% endif %}
+{% else %}<p>Нет записей</p>{% endfor %}
+</section>
+{% if more or page>1 %}<div class="pager">{% if page>1 %}<a href="{{ link(n=page-1) }}">← Назад</a>{% endif %}<span>{{ page }}</span>{% if more %}<a href="{{ link(n=page+1) }}">Далее →</a>{% endif %}</div>{% endif %}
+{% endif %}</main>{% endif %}</body></html>

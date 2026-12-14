@@ -146,7 +146,7 @@ def email_panel(email, token, error='', notice='', ready=True, submitted=None):
         <div class="account-email-state">{current}</div>{checks}{f'<p class="account-email-help">{help_text}</p>' if not email['pending_email'] else ''}{feedback}{form}</section></div>'''
 
 
-def profile_panel(user, projects_count, email, token, message='', error='', ready=True):
+def profile_panel(user, projects_count, email, token, message='', error='', ready=True, owner=False):
     teacher = user['role'] == 'teacher'
     role = 'Учитель' if teacher else 'Ученик'
     mail = email_status(email, ready)
@@ -156,6 +156,8 @@ def profile_panel(user, projects_count, email, token, message='', error='', read
         ('/settings?section=appearance', 'settings', 'Язык и оформление', 'Тема и анимации'),
         ('/settings?section=notifications', 'bell', 'Уведомления', 'События в кабинете'),
     ]
+    if owner:
+        links.append(('/profile/manage', 'key', 'Управление сайтом', 'Только для владельца'))
     shortcuts = ''.join(f'<a href="{href}">{icon(symbol)}<span><strong>{label}</strong>'
                         f'<small>{hint}</small></span>{icon("arrow")}</a>' for href, symbol, label, hint in links)
     addresses = ''
