@@ -1,13 +1,55 @@
-.history-intro { max-width: 75ch; color: var(--mf-muted); }
-.history-filters, .history-pages { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 24px 0; }
-.history-filters label { display: grid; gap: 6px; }
-.history-event { padding: 24px; margin: 18px 0; border: 1px solid var(--mf-line); border-radius: 20px; background: var(--mf-card); overflow-wrap: anywhere; }
-.history-event:target { scroll-margin-top: 84px; border-color: var(--mf-action); }
-.history-event h2 { font-size: 22px; margin: 8px 0; }
-.history-event summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
-.history-text, .history-comment p { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow-y: auto; }
-.history-comment, .history-notice { background: var(--mf-panel); padding: 16px; border-radius: 12px; }
-.history-comment { border-left: 3px solid var(--mf-action); margin-top: 16px; }
-.history-comment p { max-height: 240px; }
-.history-legacy { margin-top: 32px; border-top: 1px solid var(--mf-line); padding-top: 16px; }
-@media (max-width: 520px) { .history-event { padding: 18px; } .history-filters label { width: 100%; } }
+.history-intro { color:var(--mf-muted); font-size:14px; }
+.history-filters,.history-pages { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:18px 0; }
+.history-filters label { display:grid; gap:6px; flex:0 1 270px; }
+.history-filters button { min-height:44px; margin:0; }
+html body.mf-v2.ui-authenticated[data-design-suite] main.team-page .history-filters {
+  background:none;
+  border:none;
+  padding:0;
+}
+html body.mf-v2.ui-authenticated[data-design-suite] main.team-page .history-event {
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  border:0;
+  position:relative;
+  margin:0 0 0 9px;
+  padding:12px 0 22px 28px;
+  border-left:1px solid var(--mf-line);
+  overflow-wrap:anywhere;
+}
+.history-event::before {
+  content:"";
+  position:absolute;
+  left:-7px;
+  top:18px;
+  height:12px;
+  width:12px;
+  background:var(--mf-muted);
+  border:3px solid var(--mf-surface);
+  border-radius:50%;
+  box-shadow:0 0 0 1px var(--mf-line);
+}
+.history-event[data-history-event=submit]::before { background:var(--flow-accent); }
+.history-event[data-history-event=return]::before { background:var(--mf-warning); }
+.history-event[data-history-event=accept]::before { background:var(--ui-success); }
+.history-event:target { scroll-margin-top:84px; border-color:var(--flow-accent); }
+.history-event .eyebrow { font-size:13px; letter-spacing:0; text-transform:none; color:var(--mf-muted); }
+html body.mf-v2 .history-event h2 { font-size:20px; letter-spacing:-.03em; margin:6px 0; line-height:1.26; }
+.history-event > .t-muted { display:inline; font-size:14px; color:var(--mf-muted); }
+.history-event > .t-muted + .t-muted::before { content:" · "; }
+.history-event summary { min-height:44px; padding-block:11px; cursor:pointer; font-size:14px; font-weight:550; }
+.history-event details[open] { background:var(--mf-card); margin-block:12px; padding:4px 18px 16px; border-radius:12px; border:1px solid var(--mf-line); }
+.history-text,.history-comment p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:360px; overflow-y:auto; line-height:1.65; }
+.history-compare,.history-pages a { display:inline-flex; gap:9px; align-items:center; min-height:44px; color:var(--flow-accent); font-weight:560; font-size:14px; }
+.history-comment,.history-notice { background:var(--mf-card); padding:14px 18px; border-radius:8px; }
+.history-comment { border-left:3px solid var(--flow-accent); margin:4px 0 6px; }
+.history-comment p { max-height:240px; margin:5px 0 0; }
+.history-event[data-history-event=return] .history-comment { border-color:var(--mf-warning); }
+.history-legacy { margin-top:32px; border-top:1px solid var(--mf-line); padding-top:16px; }
+@media (max-width:520px) {
+  html body.mf-v2.ui-authenticated[data-design-suite] main.team-page .history-event { padding-left:18px; }
+  .history-filters label { min-width:0; flex:1; }
+  .history-filters label select { width:100%; min-width:0; }
+  .history-event details[open] { padding-inline:12px; }
+}

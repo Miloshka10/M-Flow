@@ -16,7 +16,7 @@ from project_stages import get_stages, stages_from_rows, stage_summary, stage_ne
 from work_history import event_context, recent_history, EVENTS
 
 NAMES = ('Тема', 'Работа 1', 'Работа 2', 'Работа 3', 'Документы')
-SCRIPT_VERSION = '20261212-studio'
+SCRIPT_VERSION = '20261214-materials'
 SIDEBAR_PROJECTS = 6
 
 
@@ -39,16 +39,16 @@ def status_name(status):
 
 
 def document(title, body):
-    upload_script = '<link rel="stylesheet" href="/static/stage-upload.css?v=2"><script defer src="/static/stage-upload.js?v=3"></script>' if ' data-stage-draft=' in body else ''
+    upload_script = '<link rel="stylesheet" href="/static/stage-upload.css?v=3"><script defer src="/static/stage-editor.js?v=1"></script><script defer src="/static/stage-upload.js?v=4"></script>' if ' data-stage-draft=' in body else ''
     return (f'<!doctype html><html lang="ru" data-theme="dark"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{escape(title)} — M-Flow</title>{appearance_assets()}'
             f'<link rel="stylesheet" href="/static/linear-ui.css?v={APPEARANCE_VERSION}-desk3">'
             '<link rel="stylesheet" href="/static/project-list.css?v=1">'
-            '<link rel="stylesheet" href="/static/flow.css?v=6">'
+            '<link rel="stylesheet" href="/static/flow.css?v=8">'
             '<script defer src="/static/flow.js?v=1"></script>'
-            '<script defer src="/static/form-guard.js?v=2"></script>'
-            f'{upload_script}<link rel="stylesheet" href="/static/studio.css?v=1">'
+            '<script defer src="/static/form-guard.js?v=20261214"></script>'
+            f'{upload_script}<link rel="stylesheet" href="/static/studio.css?v=2">'
             f'<script type="module" src="/static/linear-ui.js?v={SCRIPT_VERSION}"></script></head>'
             f'<body data-linear-view><a class="skip-link" href="#linear-main">Перейти к содержанию</a>{body}</body></html>')
 
@@ -200,7 +200,7 @@ def team_panel(pid, members):
         <ul>{people}</ul></section>'''
 
 
-def desk_toolbar(student, selected, initial_tab):
+def desk_toolbar(pid, student, selected, initial_tab):
     tabs = [('result', 'document', 'Мой лист' if student else 'Результат'),
             ('tasks', 'tasks', 'Задачи'), ('history', 'history', 'История')]
     links = ''.join(f'<a href="?stage={selected+1}&amp;tab={key}" data-tab="{key}" '
@@ -208,8 +208,16 @@ def desk_toolbar(student, selected, initial_tab):
                     for key, mark, label in tabs)
     focus = (f'<button type="button" class="studio-focus" aria-pressed="false" aria-label="Режим фокуса" '
              f'title="Режим фокуса" hidden>{icon("overview")}<span>Режим фокуса</span></button>' if student else '')
-    return f'''<div class="lw-viewbar"><nav class="lw-tabs" aria-label="Раздел проекта">{links}</nav>
+    return f'''<div class="lw-viewbar"><nav class="lw-tabs" aria-label="Раздел проекта">{links}
+        <a class="studio-library" href="/project/{pid}/materials">{icon("folder")}<span>Материалы</span></a></nav>
         <div class="lw-toolbar-actions">{focus}</div></div>'''
+
+
+def event_links(pid, row):
+    url = f'/project/{pid}/history?entry={row["id"]}#history-event-{row["id"]}'
+    compare = (f'<a href="/project/{pid}/history/compare/{row["id"]}">Сравнить версии {icon("arrow")}</a>'
+               if row['event'] == 'submit' and row['attempt'] > 1 else '')
+    return f'<div class="studio-event-links"><a href="{url}">Открыть запись</a>{compare}</div>'
 
 
 def revision_notes(pid, notes):
@@ -276,7 +284,8 @@ def project_page(user, projects, project, stages, tasks, history, members, token
             properties.append(f'<div data-stage-info="{i}" {"hidden" if i != selected else ""}>{tools}</div>')
     events = ''.join(f'<article class="ln-event" data-entry-stage="{row['number'] if row['kind'] == 'stage' else 0}"><span>{icon("history")}</span><div><strong>{escape(EVENTS.get(row["event"], "Обновление"))}</strong>'
                      f'<p>{event_context(row)} · {escape(row["actor_name"] or row["author_name"] or "Участник проекта")} · {format_timestamp(row["recorded_at"])}</p>'
-                     f'{"<p>"+escape(row["comment"])+"</p>" if row["comment"] else ""}</div></article>' for row in history)
+                     f'{"<p>"+escape(row["comment"])+"</p>" if row["comment"] else ""}'
+                     f'{event_links(pid, row)}</div></article>' for row in history)
     scope_control = ('<label class="studio-scope" hidden>Показать <select data-stage-scope>'
                      '<option value="all">Весь проект</option><option value="stage">Выбранный этап</option>'
                      '</select></label>')
@@ -294,7 +303,7 @@ def project_page(user, projects, project, stages, tasks, history, members, token
           <a class="lw-id" href="/project/{pid}" aria-label="Обзор проекта MFL-{pid:03}" title="{escape(name, quote=True)}">MFL-{pid:03}</a>
           <a class="desk-team-link" href="/project/{pid}/team">{icon('team')} Команда <b>{len(members)}</b></a>{theme_button()}
         </header>
-        {heading}{desk_toolbar(student, selected, initial_tab)}
+        {heading}{desk_toolbar(pid, student, selected, initial_tab)}
         <div class="lw-body"><div class="lw-content">
         <section data-tab-panel="result" {"hidden" if initial_tab != "result" else ""}>{messages}{''.join(panels)}
           <details class="ln-orbit-overview"><summary>Обзор проекта · принято {accepted} из 5</summary>{orbit(model, selected, pid)}</details>

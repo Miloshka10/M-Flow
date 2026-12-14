@@ -8,3 +8,13 @@
 .material-note-form { max-width: 42rem; margin-block: 1rem; }
 .material-note { padding: .8rem; border-top: 1px solid currentColor; }
 .material-note p { white-space: pre-wrap; }
+
+.material-preview .material-return { display:flex; flex-wrap:wrap; gap:4px 24px; margin-bottom:16px; }
+.material-preview .material-return a { display:inline-flex; align-items:center; min-height:44px; color:var(--flow-accent); font-size:14px; font-weight:550; }
+.material-preview .material-sheet { margin:20px auto; }
+.material-preview .material-note-form { padding:18px; border-radius:12px; background:var(--mf-card); border:1px solid var(--mf-line); }
+.material-preview .material-note-form button { justify-self:start; margin-bottom:0; }
+.material-preview .material-note { border-color:var(--mf-line); padding:16px 0; }
+.material-preview :is(.material-note,.material-pin) { scroll-margin:85px 0; }
+.material-preview .material-note a { color:var(--flow-accent); }
+.material-preview pre { border:1px solid var(--mf-line); border-radius:12px; padding:18px; background:var(--mf-card); font-size:14px; line-height:1.6; }

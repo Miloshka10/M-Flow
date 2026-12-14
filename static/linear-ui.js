@@ -255,7 +255,11 @@ for (const field of document.querySelectorAll('[data-stage-draft] textarea[name=
   count.className = 'desk-count';
   count.setAttribute('aria-hidden', 'true');
   field.closest('label').append(count);
-  const update = () => { count.textContent = field.value.length + ' / ' + field.maxLength; };
+  const update = () => {
+    const words = field.value.trim().match(/\S+/g)?.length || 0;
+    count.textContent = (words ? 'Слов ' + words + ' · ' : '') + field.value.length + ' / ' + field.maxLength;
+    count.classList.toggle('near-limit', field.value.length >= field.maxLength * 0.9);
+  };
   field.addEventListener('input', update);
   window.addEventListener('pageshow', update);
   update();

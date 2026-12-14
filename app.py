@@ -55,6 +55,8 @@ from student_plan import HomeSchedule, filters as plan_filters, load_plan, rende
 from dashboard_view import PROJECT_STATES, home_project_url, home_priority, student_dashboard
 import group_assignments as assignments
 import review_center
+import project_materials
+from material_links import safe_web_url
 from teacher_overview import load_attention, load_teacher_projects
 from graphics import illustration
 from project_workspace import render_workspace, task_deadline
@@ -212,9 +214,9 @@ def render_page(html, title=None):
     work_assets = '<link rel="stylesheet" href="/static/work-screens.css?v=20261106-work">' if 'data-work-screens=' in html else ''
     dashboard_script = ('<script src="/static/dashboard.js?v=20261106-work" defer></script>'
                         if 'id="project-create"' in html and 'data-suite-dashboard' not in html else '')
-    guard_script = '<script src="/static/form-guard.js?v=2" defer></script>' if ' data-guard-draft ' in html or ' data-decided-draft=' in html else ''
+    guard_script = '<script src="/static/form-guard.js?v=20261214" defer></script>' if ' data-guard-draft ' in html or ' data-decided-draft=' in html else ''
     if ' data-stage-draft=' in html:
-        guard_script += '<link rel="stylesheet" href="/static/stage-upload.css?v=2"><script src="/static/stage-upload.js?v=3" defer></script>'
+        guard_script += '<link rel="stylesheet" href="/static/stage-upload.css?v=3"><script src="/static/stage-editor.js?v=1" defer></script><script src="/static/stage-upload.js?v=4" defer></script>'
     shell_scripts = ('<script src="/static/navigation.js?v=20261212-finish" defer></script>'
                      '<script src="/static/interface.js?v=20261115-panel" defer></script>'
                      + guard_script
@@ -238,7 +240,7 @@ def render_page(html, title=None):
         '<link rel="stylesheet" href="/static/navigation.css?v=20261123-classroom">'
         '<link rel="stylesheet" href="/static/icon-symbols.css?v=20261212">'
         f'<link rel="stylesheet" href="/static/components.css?v={APPEARANCE_VERSION}">'
-        '<link rel="stylesheet" href="/static/interface.css?v=20261210-rubric">'
+        '<link rel="stylesheet" href="/static/interface.css?v=20261214-projects">'
         + ('<link rel="stylesheet" href="/static/design-suite.css?v=20261115-card-art">'
            '<link rel="stylesheet" href="/static/flow.css?v=8">' if authenticated else '')
         + ('<script defer src="/static/flow.js?v=1"></script>' if 'class="flow-art"' in html else '')
@@ -3122,6 +3124,44 @@ def project_team(project_id):
     return render_collaboration_page(user, f"Команда · {project['name']}", body, project_id, error, status)
 
 
+@app.get('/project/<int:project_id>/materials')
+@app.get('/project/<int:project_id>/history/compare/<int:entry>')
+@login_required
+def project_materials_page(project_id, entry=None):
+    if not valid_database_id(project_id) or (entry is not None and not valid_database_id(entry)):
+        return render_error_page('Материал недоступен', 'Откройте материалы своего проекта.', 404)
+    user = get_current_user()
+    with closing(get_db()) as conn:
+        project = get_project_details(project_id, connection=conn)
+        if project is None:
+            return render_error_page('Нет доступа', 'Вы не участвуете в этом проекте.', 403)
+        args = dict(pid=project_id, name=project['name'], icon=icon, works=project_materials.WORKS)
+        try:
+            if entry is None:
+                title = 'Материалы проекта'
+                library = project_materials.load_materials(conn, project_id, user['id'], request.args)
+                body = render_template('project_materials.html', data=library,
+                                       navigation=project_navigation(project_id, 'materials'), **args)
+            else:
+                title = 'Сравнение версий'
+                base = form_database_id(request.args['base']) if 'base' in request.args else None
+                data = project_materials.load_comparison(conn, project_id, user['id'], entry, base)
+                if data is None:
+                    return render_error_page('Сравнение недоступно', 'Выберите две сдачи одной работы в истории.', 404)
+                prev, current = data['previous'], data['current']
+                old, new = review_center.compare_descriptions(prev['result'], current['result'])
+                versions = [(prev, old, data['old_files']), (current, new, data['new_files'])]
+                editor = (f'/next/project/{project_id}?stage={current["number"]}'
+                          if current['kind'] == 'stage' else f'/project/{project_id}/defense')
+                body = render_template('project_compare.html', data=data, versions=versions,
+                                       stamp=format_timestamp, valid_url=safe_web_url, editor_url=editor, **args)
+        except ValueError as exc:
+            return render_error_page('Некорректный фильтр', str(exc), 400)
+        feed = notification_feed(conn, user['id'], bell=True)
+    return render_page(f'<div class="container">{render_header(user, feed)}{body}</div>',
+                       title=f'{title} · {project["name"]} · M-Flow')
+
+
 @app.route('/project/<int:project_id>/history')
 @login_required
 def project_work_history(project_id):
@@ -3302,18 +3342,30 @@ def project_stage_page(project_id):
         number = request.form.get('number', '')
         editor_url = f'/next/project/{project_id}?stage={number}'
         inline_editor = number in ('1', '2', '3', '4', '5') and request.form.get('return_to') == editor_url
+        quick_save = request.headers.get('X-M-Flow-Draft') == '1'
+        if quick_save and (user['role'] != 'student' or request.form.get('action') != 'save' or files):
+            return jsonify(error='Этим способом можно сохранить только текст черновика.'), 400
         try:
             attachments = read_uploads(files) if user['role'] == 'student' and request.form.get('action') == 'submit' else ()
             message = change_stage(conn, project_id, user, request.form, attachments=attachments)
+            if quick_save:
+                # The locked transition matched this revision and advanced it exactly once.
+                # Reading again could adopt a later write by a different team member.
+                return jsonify(message=message, revision=str(int(request.form['revision']) + 1))
             flash(message)
             return redirect(editor_url if inline_editor else board_return(project_id, request.form.get("return_to"), default=f"/project/{project_id}/stages"))
         except ValueError as exc:
             error = str(exc)
+            changed_criteria = isinstance(exc, project_criteria.CriteriaChanged)
         stages = get_stages(conn, project_id)
         _, current = stage_summary(stages)
         submitted = request.form
         editable = current is not None and (current['state'] in ('todo', 'progress') if user['role'] == 'student' else current['state'] == 'review')
-        if not editable or submitted.get("number") != str(current["number"]) or submitted.get("revision") != str(current["revision"]):
+        stale = (changed_criteria or not editable or submitted.get("number") != str(current["number"])
+                 or submitted.get("revision") != str(current["revision"]))
+        if quick_save:
+            return jsonify(error=error), 409 if stale else 400
+        if stale:
             submitted = None
     unsaved = render_unsaved_result(request.form, user, f'/project/{project_id}/stages') if submitted is None else ''
     upload_names = tuple((file.filename or '')[:150] for file in files if file.filename)

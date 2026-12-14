@@ -1,0 +1,44 @@
+<link rel="stylesheet" href="/static/project-materials.css?v=1">
+<main class="project-library" id="main-content">
+  <nav class="library-crumbs" aria-label="Навигация по проекту">
+    <a href="/project/{{ pid }}/history?work={{ data.work }}">{{ icon('arrow-left')|safe }} История · {{ name }}</a>
+    <a href="/project/{{ pid }}/materials?work={{ data.work }}&amp;scope=all">{{ icon('folder')|safe }} Материалы</a>
+  </nav>
+  <h1>{{ works[data.work] }} · Изменения</h1>
+  <div class="comparison-bar">
+    {% if data.options|length > 1 %}
+    <form method="get">
+      <label>Сравнить с <select name="base">
+        {% for previous in data.options %}
+        <option value="{{ previous.id }}" {% if previous.id == data.previous.id %}selected{% endif %}>
+          №{{ previous.attempt }} · {{ stamp(previous.recorded_at) }}</option>
+        {% endfor %}
+      </select></label>
+      <button class="secondary">Сравнить</button>
+    </form>
+    {% endif %}
+    <p>{% if data.text_changed %}Текст изменён{% else %}Текст без изменений{% endif %}
+      {% if data.link_changed %} · Ссылка изменилась{% endif %}
+      {% if data.file_changes %} · Изменений в файлах {{ data.file_changes }}{% endif %}</p>
+  </div>
+  {% if data.feedback and data.feedback.comment %}
+  <aside class="comparison-comment">
+    <strong>{{ icon('review')|safe }} {{ data.feedback.actor_name or 'Учитель' }} · К сдаче №{{ data.previous.attempt }}</strong>
+    <p>{{ data.feedback.comment }}</p>
+  </aside>
+  {% endif %}
+  <div class="comparison-sides">
+    {% for row, text, files in versions %}
+    <section class="comparison-side" aria-labelledby="entry-{{ row.id }}">
+      <header><h2 id="entry-{{ row.id }}">Сдача №{{ row.attempt }}</h2>
+        {% if data.text_changed %}<span>{{ 'Удалено' if loop.first else 'Добавлено' }}</span>{% endif %}</header>
+      <a class="comparison-date" href="/project/{{ pid }}/history?entry={{ row.id }}&amp;work={{ data.work }}#history-event-{{ row.id }}">
+        {{ stamp(row.recorded_at) }} · {{ row.author_name }} {{ icon('arrow')|safe }}</a>
+      <p class="comparison-text">{{ text|safe }}</p>
+      {% if valid_url(row.resource_url) %}<a class="comparison-link" target="_blank" rel="noopener noreferrer" href="{{ row.resource_url }}">{{ icon('external')|safe }} {{ row.resource_url }}</a>{% endif %}
+      {{ files|safe }}
+    </section>
+    {% endfor %}
+  </div>
+  <a class="library-back" href="{{ editor_url }}">К работе {{ icon('arrow')|safe }}</a>
+</main>
