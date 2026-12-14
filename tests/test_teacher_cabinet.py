@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from werkzeug.security import generate_password_hash
 from unittest.mock import patch
 from html.parser import HTMLParser
+from owner_cases import OwnerCases
 from auth_cases import AuthSecurityCases
 from supervision_cases import SupervisionCases
 from results_cases import StudentResultsCases
@@ -49,7 +50,7 @@ class FormTokens(HTMLParser):
             self.current = None
 
 
-class TeacherCabinetTests(AuthSecurityCases, SupervisionCases, StudentResultsCases, LearningGroupCases, NavigationCases, WorkHistoryCases, ProjectCriteriaCases, TaskBoardCases, ProjectWorkCases, DefensePreparationCases, QualityReviewCases, ReviewCenterCases, AccountRecoveryCases, unittest.TestCase):
+class TeacherCabinetTests(OwnerCases, AuthSecurityCases, SupervisionCases, StudentResultsCases, LearningGroupCases, NavigationCases, WorkHistoryCases, ProjectCriteriaCases, TaskBoardCases, ProjectWorkCases, DefensePreparationCases, QualityReviewCases, ReviewCenterCases, AccountRecoveryCases, unittest.TestCase):
     def test_result_pages_show_moscow_update_time_for_both_roles(self):
         self.stage_post(3)
         self.defense_post()
