@@ -1,9 +1,10 @@
 """Small rendering and validation helpers for the project task board."""
+from hashlib import sha256
 from html import escape
 from urllib.parse import urlencode, urlsplit
 
-from database import begin_project_write, execute_schema, table_columns
-from deadlines import DEADLINE_FILTERS, TASK_SORTS
+from database import begin_project_write, execute_schema, table_columns, form_database_id, insert_id
+from deadlines import DEADLINE_FILTERS, TASK_SORTS, parse_deadline
 from project_stages import STAGES
 
 PRIORITIES = {'low':'Низкий', 'normal':'Обычный', 'high':'Высокий', 'urgent':'Срочный'}
@@ -25,8 +26,9 @@ def move_task(conn, user, project_id, task_id, target, *, expected=None, persona
     try:
         # Project owners can manage the full board. The personal plan is scoped
         # more narrowly to assigned and owner-managed unassigned tasks.
-        task = conn.execute("""SELECT t.status,t.title,t.assignee_id,p.owner_id
-            FROM tasks t JOIN projects p ON p.id=t.project_id
+        task = conn.execute("""SELECT t.id,t.status,t.title,t.assignee_id,p.owner_id,
+                   t.deadline,t.priority,t.stage_number,u.username AS assignee_name
+            FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN users u ON u.id=t.assignee_id
             WHERE t.id=? AND p.id=? AND (p.owner_id=? OR
                 (t.assignee_id=? AND EXISTS (SELECT 1 FROM project_members m
                  WHERE m.project_id=p.id AND m.user_id=?)))""",
@@ -42,6 +44,87 @@ def move_task(conn, user, project_id, task_id, target, *, expected=None, persona
             raise TaskConflict('Задача изменилась. Обновите список.')
         conn.commit()
         return dict(task)
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def details_version(task, *, with_priority):
+    # Status and reports are independent of these fields and are never overwritten here.
+    keys = ('id', 'title', 'deadline', 'assignee_id', 'description', 'stage_number')
+    if with_priority:
+        keys += ('priority',)
+    return sha256(repr([task[k] for k in keys]).encode('utf-8')).hexdigest()
+
+
+def lock_owner(conn, pid, user):
+    begin_project_write(conn, pid)
+    owned = conn.execute('SELECT owner_id FROM projects WHERE id=?', (pid,)).fetchone()
+    if not owned or user['role'] != 'student' or owned['owner_id'] != user['id']:
+        raise PermissionError('Владелец проекта изменился. Обновите страницу.')
+
+
+def save_details(conn, user, pid, tid, form, *, studio=False):
+    """Use one transactional validation path for both task surfaces."""
+    try:
+        lock_owner(conn, pid, user)
+        previous = {}
+        if tid is not None:
+            task = conn.execute('SELECT * FROM tasks WHERE id=? AND project_id=?', (tid, pid)).fetchone()
+            if task is None:
+                raise TaskConflict('Задача больше недоступна.')
+            previous = dict(task)
+            version = form.get('task_version')
+            if (studio or version is not None) and version != details_version(previous, with_priority=studio):
+                raise TaskConflict('Задачу уже изменили. Скопируйте нужный текст и откройте её заново.')
+        title = form.get('title', '').strip()
+        if not title and not studio:
+            title = previous.get('title', '')
+        deadline = form.get('deadline', '').strip()
+        if not title or len(title) > 160 or (deadline and not parse_deadline(deadline)):
+            raise ValueError('Укажите название до 160 символов и проверьте дату.')
+        description, number = task_fields(form, previous)
+        priority = previous.get('priority', 'normal')
+        if tid is None or studio:
+            priority = form.get('priority', priority)
+            if priority not in PRIORITIES:
+                raise ValueError('Выберите приоритет задачи.')
+        raw = form.get('assignee_id')
+        assignee = form_database_id(raw) if raw else None
+        if assignee and not conn.execute("""SELECT 1 FROM project_members m
+                JOIN users u ON u.id=m.user_id WHERE m.project_id=? AND u.id=? AND u.role='student'""",
+                (pid, assignee)).fetchone():
+            raise ValueError('Исполнитель больше не в команде. Выберите другого участника.')
+        values = (title, deadline or None, priority, assignee, description, number)
+        if tid is None:
+            tid = insert_id(conn, """INSERT INTO tasks(project_id,title,deadline,priority,assignee_id,
+                description,stage_number,done,status) VALUES(?,?,?,?,?,?,?,0,'todo')""", (pid, *values))
+        else:
+            conn.execute("""UPDATE tasks SET title=?,deadline=?,priority=?,assignee_id=?,description=?,
+                stage_number=? WHERE id=? AND project_id=?""", (*values, tid, pid))
+        row = conn.execute("""SELECT t.id,t.title,t.priority,t.status,t.assignee_id,t.stage_number,t.deadline,
+            u.username AS assignee_name FROM tasks t LEFT JOIN users u ON u.id=t.assignee_id
+            WHERE t.id=? AND t.project_id=?""", (tid, pid)).fetchone() if studio else None
+        conn.commit()
+        return row
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def change_priority(conn, user, pid, tid, priority, expected=None):
+    if (not isinstance(priority, str) or priority not in PRIORITIES or
+            (expected is not None and (not isinstance(expected, str) or expected not in PRIORITIES))):
+        raise ValueError('Выберите приоритет задачи.')
+    try:
+        lock_owner(conn, pid, user)
+        row = conn.execute('SELECT priority FROM tasks WHERE id=? AND project_id=?', (tid, pid)).fetchone()
+        if not row:
+            raise ValueError('Задача не найдена.')
+        if expected is not None and row['priority'] != expected:
+            raise TaskConflict('Приоритет уже изменён. Обновите список.')
+        conn.execute('UPDATE tasks SET priority=? WHERE id=? AND project_id=?', (priority, tid, pid))
+        conn.commit()
     except Exception:
         conn.rollback()
         raise

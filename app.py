@@ -14,6 +14,7 @@ from flask import (
 )
 import os
 import owner_console
+import studio_tasks
 import mimetypes
 from contextlib import closing, nullcontext
 from database import DATABASE_ERRORS
@@ -36,7 +37,7 @@ import account_mail
 from account_mail_view import profile_panel, public_form as mail_form, token_field, email_panel, account_assets
 from data_notice import render_data_notice
 from collections import defaultdict
-from deadlines import business_today, deadline_info, deadline_text, parse_deadline, urgent_tasks, TIMEZONE_LABEL, format_timestamp
+from deadlines import business_today, deadline_info, deadline_text, urgent_tasks, TIMEZONE_LABEL, format_timestamp
 from deadlines import DEADLINE_FILTERS, TASK_SORTS, matches_deadline, task_sort_key
 from notifications import (initialize_notifications, notify, notify_project,
                            notification_feed, mark_read, render_bell, render_items,
@@ -83,7 +84,8 @@ from itsdangerous import BadData, URLSafeSerializer
 import class_analysis
 import project_criteria
 import project_passport
-from task_board import TaskConflict, move_task, initialize_task_board, task_fields, board_return, render_filters, create_form, task_edit_fields
+from task_board import (TaskConflict, move_task, initialize_task_board, save_details, change_priority,
+                        details_version, lock_owner, board_return, render_filters, create_form, task_edit_fields)
 from database import (DatabaseSettings, DatabaseUnavailable, INTEGRITY_ERRORS,
                       PostgresConnection, connect_database, execute_schema_script,
                       table_columns, insert_id, begin_project_write, initialization_settings, form_database_id)
@@ -662,14 +664,6 @@ def get_projects(with_counts=False, *, connection=None, today=None, limit=None, 
     return projects
 
 
-def is_valid_date(value):
-
-    if not value:
-        return True
-
-    return parse_deadline(value) is not None
-
-
 def add_project(name):
 
     user = get_current_user()
@@ -765,36 +759,11 @@ def get_tasks(project_id, *, connection=None):
             """, (project_id,)).fetchall()
 
 
-def add_task(project_id, title, deadline, priority, assignee_id, description='', stage_number=None):
-    user = get_current_user()
-    conn = get_db()
-    try:
-        begin_project_write(conn, project_id)
-        owned = conn.execute('SELECT owner_id FROM projects WHERE id=?', (project_id,)).fetchone()
-        if user['role'] != 'student' or owned is None or owned['owner_id'] != user['id']:
-            raise ValueError('Владелец проекта изменился. Обновите страницу.')
-        if priority not in ('low','normal','high','urgent'):
-            priority = 'normal'
-        if assignee_id is not None and (not valid_database_id(assignee_id) or not conn.execute(
-                "SELECT 1 FROM project_members m JOIN users u ON u.id=m.user_id WHERE m.project_id=? AND u.id=? AND u.role='student'",
-                (project_id,assignee_id)).fetchone()):
-            assignee_id = None
-        task_id = insert_id(conn, "INSERT INTO tasks(project_id,title,deadline,done,status,priority,assignee_id,description,stage_number) VALUES(?,?,?,0,'todo',?,?,?,?)",
-                            (project_id,title,deadline or None,priority,assignee_id,description,stage_number))
-        conn.commit()
-        return task_id
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
-
-
 def delete_task(project_id, task_id):
     conn = get_db()
     try:
-        # Reports use the same project lock: deletion cannot race a new report.
-        begin_project_write(conn, project_id)
+        # Reports and membership changes take the same lock as deletion.
+        lock_owner(conn, project_id, get_current_user())
         removed = conn.execute('''DELETE FROM tasks WHERE id=? AND project_id=?
             AND NOT EXISTS (SELECT 1 FROM task_updates WHERE task_id=tasks.id)''', (task_id, project_id))
         conn.commit()
@@ -810,8 +779,10 @@ def add_task_update(project_id, task_id, user_id, body):
     conn = get_db()
     try:
         begin_project_write(conn, project_id)
-        task = conn.execute('SELECT id FROM tasks WHERE id=? AND project_id=? AND assignee_id=?',
-                            (task_id, project_id, user_id)).fetchone()
+        task = conn.execute("""SELECT t.id FROM tasks t JOIN projects p ON t.project_id=p.id
+                            WHERE t.id=? AND p.id=? AND t.assignee_id=? AND (p.owner_id=? OR
+                            EXISTS (SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=?))""",
+                            (task_id, project_id, user_id, user_id, user_id)).fetchone()
         if task is None:
             conn.rollback()
             return False
@@ -851,62 +822,6 @@ def get_task_update_history(project_id, *, connection=None):
         history.setdefault(row["task_id"], []).append(row)
 
     return history
-
-
-def update_task_priority(
-    project_id,
-    task_id,
-    priority
-):
-
-    allowed_priorities = {
-        "low",
-        "normal",
-        "high",
-        "urgent"
-    }
-
-    if not isinstance(priority, str) or priority not in allowed_priorities:
-        return False
-
-    conn = get_db()
-
-    task = conn.execute(
-        """
-        SELECT id
-        FROM tasks
-        WHERE id = ?
-        AND project_id = ?
-        """,
-        (
-            task_id,
-            project_id
-        )
-    ).fetchone()
-
-    if task is None:
-
-        conn.close()
-        return False
-
-    conn.execute(
-        """
-        UPDATE tasks
-        SET priority = ?
-        WHERE id = ?
-        AND project_id = ?
-        """,
-        (
-            priority,
-            task_id,
-            project_id
-        )
-    )
-
-    conn.commit()
-    conn.close()
-
-    return True
 
 
 # =========================================================
@@ -959,7 +874,7 @@ def get_student_progress(project_id):
 # STYLE + JAVASCRIPT
 # =========================================================
 
-PAGE_STYLE = '<script src="/static/kanban.js?v=20261031-tasks" defer></script>'
+PAGE_STYLE = '<script src="/static/kanban.js?v=20261214-board" defer></script>'
 
 
 # =========================================================
@@ -1853,6 +1768,7 @@ def project(project_id, stage_submitted=None, stage_error="", work_mode=False, u
         edit_control = f'''<details class="task-edit"><summary data-ui-icon="edit">Редактировать задачу</summary>
             <form method="post" action="/project/{project_id}/edit/{task_id}" class="board-task-form">
             {csrf_input()}<input type="hidden" name="return_to" value="{escape(board_location + '#task-' + str(task_id),quote=True)}">
+            <input type="hidden" name="task_version" value="{details_version(task, with_priority=False)}">
             {task_edit_fields(task, members)}<button data-ui-icon="save">Сохранить задачу</button></form></details>''' if owner else ''
         description_html = f'<p class="task-description" tabindex="0">{escape(task["description"])}</p>' if task['description'] else '<p class="t-muted">Описание пока не добавлено.</p>'
         stage_html = f'<a class="task-stage" href="/project/{project_id}/stages#stage-{task["stage_number"]}">Этап {task["stage_number"]} {icon('arrow')}</a>' if task['stage_number'] else '<span class="task-stage">Без этапа</span>'
@@ -2388,51 +2304,34 @@ def remove_member(
 )
 @login_required
 def add_project_task(project_id):
-
-    if not is_project_owner(project_id):
-
-        return (
-            "Проект не найден или у вас нет доступа.",
-            403
-        )
+    return persist_task(project_id)
 
 
-    title = request.form.get(
-        "title",
-        ""
-    ).strip()
-
-
-    deadline = request.form.get(
-        "deadline",
-        ""
-    ).strip()
-
-
-    priority = request.form.get(
-        "priority",
-        "normal"
-    )
-
-    assignee_id = request.form.get(
-        "assignee_id",
-        type=int
-    )
+def persist_task(project_id, task_id=None):
+    studio = request.headers.get('X-M-Flow-Task') == '1'
+    user = get_current_user()
     target = board_return(project_id, request.form.get('return_to'))
+    if task_id is not None and request.form.get('next') == '/teacher':
+        target = '/teacher'
     try:
-        description, stage_number = task_fields(request.form)
-    except ValueError as exc:
+        if not is_project_owner(project_id):
+            raise PermissionError('Проект не найден или у вас нет доступа.')
+        with closing(get_db()) as conn:
+            row = save_details(conn, user, project_id, task_id, request.form, studio=studio)
+    except (PermissionError, TaskConflict, ValueError) as exc:
+        code = 403 if isinstance(exc, PermissionError) else 409 if isinstance(exc, TaskConflict) else 400
+        if studio:
+            return jsonify(success=False, error=str(exc)), code
+        if code == 403:
+            return render_error_page('Нет доступа', str(exc), 403)
         flash(str(exc), 'error')
-        return project(project_id), 400
-    if not title or len(title) > 160 or not is_valid_date(deadline):
-        flash('Введите название до 160 символов и корректную дату дедлайна.', 'error')
-        return project(project_id), 400
-    try:
-        add_task(project_id, title, deadline, priority, assignee_id, description, stage_number)
-    except ValueError as exc:
-        return render_error_page('Нет доступа', str(exc), 403)
-    flash('Задача создана. Если она не видна, проверьте активные фильтры.', 'success')
-
+        if task_id is None:
+            return project(project_id), 400
+        return redirect(target)
+    if studio:
+        return jsonify(success=True, task=studio_tasks.card(row, user['id'], True, business_today()))
+    flash('Задача создана. Если она не видна, проверьте активные фильтры.' if task_id is None
+          else 'Задача обновлена.', 'success')
     return redirect(target)
 
 
@@ -2479,15 +2378,24 @@ def change_task_status(project_id):
             "error": "Неверный task_id"
         }), 400
 
+    compact = data.get('response') == 'task'
+    if compact and data.get('expected') is None:
+        return jsonify(success=False, error='Укажите текущий статус.'), 400
     try:
+        user = get_current_user()
         with closing(get_db()) as conn:
-            move_task(conn, get_current_user(), project_id, task_id, status, expected=data.get('expected'))
+            updated = move_task(conn, user, project_id, task_id, status, expected=data.get('expected'))
     except PermissionError:
         return jsonify(success=False, error="Вы можете менять статус только своих задач"), 403
     except ValueError as exc:
         return jsonify(success=False, error=str(exc)), 400
     except TaskConflict as exc:
         return jsonify(success=False, error=str(exc)), 409
+
+    if compact:
+        updated['status'] = status
+        return jsonify(success=True, task=studio_tasks.card(updated, user['id'],
+                       updated['owner_id'] == user['id'], business_today()))
 
     tasks = get_tasks(project_id)
     counts = {state: sum(task['status'] == state for task in tasks) for state in ('todo', 'progress', 'done')}
@@ -2558,63 +2466,22 @@ def submit_task_update(project_id, task_id):
 )
 @login_required
 def change_task_priority(project_id):
-
     if not is_project_owner(project_id):
-
-        return jsonify({
-            "success": False,
-            "error": "Нет доступа"
-        }), 403
-
-
-    data = request.get_json(
-        silent=True
-    )
-
-
-    if not isinstance(data, dict) or not data:
-
-        return jsonify({
-            "success": False,
-            "error": "Нет данных"
-        }), 400
-
-
-    task_id = data.get(
-        "task_id"
-    )
-
-    priority = data.get(
-        "priority"
-    )
-
-
-    if not valid_database_id(task_id) or not isinstance(priority, str):
-
-        return jsonify({
-            "success": False,
-            "error": "Неверный task_id"
-        }), 400
-
-
-    success = update_task_priority(
-        project_id,
-        task_id,
-        priority
-    )
-
-
-    if not success:
-
-        return jsonify({
-            "success": False,
-            "error": "Не удалось изменить приоритет"
-        }), 400
-
-
-    return jsonify({
-        "success": True
-    })
+        return jsonify(success=False, error="Нет доступа"), 403
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not valid_database_id(data.get('task_id')):
+        return jsonify(success=False, error="Выберите задачу."), 400
+    try:
+        with closing(get_db()) as conn:
+            change_priority(conn, get_current_user(), project_id, data['task_id'],
+                            data.get('priority'), data.get('expected'))
+    except PermissionError as exc:
+        return jsonify(success=False, error=str(exc)), 403
+    except ValueError as exc:
+        return jsonify(success=False, error=str(exc)), 400
+    except TaskConflict as exc:
+        return jsonify(success=False, error=str(exc)), 409
+    return jsonify(success=True)
 
 
 # =========================================================
@@ -2639,10 +2506,10 @@ def delete_project_task(
         )
 
 
-    deleted = delete_task(
-        project_id,
-        task_id
-    )
+    try:
+        deleted = delete_task(project_id, task_id)
+    except PermissionError as exc:
+        return render_error_page('Нет доступа', str(exc), 403)
     if not deleted:
         flash('Задача не удалена: задачи с отчётами сохраняют историю работы. Исправьте название или статус; если задачи уже нет, обновите страницу.', 'error')
 
@@ -3859,53 +3726,7 @@ def transfer_legacy_project(project_id):
 )
 @login_required
 def edit_project_task(project_id, task_id):
-
-    if not is_project_owner(project_id):
-        return (
-            "Проект не найден или у вас нет доступа.",
-            403
-        )
-
-    target = '/teacher' if request.form.get('next') == '/teacher' else board_return(project_id, request.form.get('return_to'))
-    title = request.form.get('title', '').strip()
-    deadline = request.form.get('deadline', '').strip()
-    assignee_id = request.form.get('assignee_id', type=int)
-    if assignee_id is not None and not valid_database_id(assignee_id):
-        flash('Укажите корректного ответственного.', 'error')
-        return redirect(target)
-    if len(title) > 160 or not is_valid_date(deadline):
-        flash('Название — до 160 символов; укажите корректную дату дедлайна.', 'error')
-        return redirect(target)
-    user = get_current_user()
-    conn = get_db()
-    try:
-        begin_project_write(conn, project_id)
-        owned = conn.execute('SELECT owner_id FROM projects WHERE id=?', (project_id,)).fetchone()
-        if owned is None or owned['owner_id'] != user['id'] or user['role'] != 'student':
-            return render_error_page('Нет доступа', 'Владелец проекта изменился.', 403)
-        task = conn.execute('SELECT title,description,stage_number FROM tasks WHERE id=? AND project_id=?', (task_id,project_id)).fetchone()
-        if task is None:
-            flash('Задача не найдена.', 'error')
-            return redirect(target)
-        try:
-            description, stage_number = task_fields(request.form, dict(task))
-        except ValueError as exc:
-            flash(str(exc), 'error')
-            return redirect(target)
-        if assignee_id is not None and not conn.execute(
-                "SELECT 1 FROM project_members m JOIN users u ON u.id=m.user_id WHERE m.project_id=? AND u.id=? AND u.role='student'",
-                (project_id,assignee_id)).fetchone():
-            assignee_id = None
-        conn.execute('UPDATE tasks SET title=?,deadline=?,assignee_id=?,description=?,stage_number=? WHERE id=? AND project_id=?',
-                     (title or task['title'],deadline or None,assignee_id,description,stage_number,task_id,project_id))
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
-    flash('Задача обновлена.', 'success')
-    return redirect(target)
+    return persist_task(project_id, task_id)
 
 
 # =========================================================
@@ -3969,7 +3790,7 @@ def request_too_large(error):
 from linear_view import register_linear_views
 register_linear_views(app, login_required=login_required, current_user=get_current_user, get_db=get_db,
                       projects_for_user=get_projects, project_details=get_project_details,
-                      tasks_for_project=get_tasks, members_for_project=get_project_members, token=csrf_token)
+                      members_for_project=get_project_members, token=csrf_token)
 
 if __name__ == "__main__":
 

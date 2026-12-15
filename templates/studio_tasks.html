@@ -1,0 +1,118 @@
+{% macro mark(name) %}{{ icon(name)|safe }}{% endmacro %}
+{% macro new_task() %}
+{% if owner %}<a class="desk-create" data-create-task href="/project/{{ pid }}/stages?view_stage={{ stage }}#task-create">{{ mark('plus') }} Добавить задачу</a>{% endif %}
+{% endmacro %}
+<div class="desk-tasks" data-task-studio data-project="{{ pid }}" data-token="{{ token }}">
+  <div class="desk-title"><h2>Задачи команды</h2>{{ new_task() }}</div>
+  <div class="desk-fallback">
+    {% if items is none %}<p>Список задач в общем проекте</p>
+    {% elif not items %}<p>Пока нет задач</p>
+    {% else %}<ol>{% for t in items %}
+      <li data-entry-stage="{{ t.stage }}" data-due="{{ t.due }}"><a href="/project/{{ pid }}?view_stage={{ t.stage or stage }}#task-{{ t.id }}">{{ t.title }}</a> · {{ statuses[t.status] }} · {{ t.name }}</li>
+    {% endfor %}</ol>{% endif %}
+    <a href="/project/{{ pid }}#task-board">Открыть задачи проекта {{ mark('arrow') }}</a>
+  </div>
+  <script type="application/json" data-task-index>{{ items|tojson }}</script>
+  <div data-task-controls hidden>
+    <div class="desk-filters">
+      <div class="desk-segments" role="group" aria-label="Вид задач">
+        <button type="button" aria-pressed="true" data-view="list">{{ mark('list') }}Список</button>
+        <button type="button" aria-pressed="false" data-view="board">{{ mark('board') }}Доска</button>
+      </div>
+      <label class="desk-search">{{ mark('search') }}<input type="search" aria-label="Поиск по задаче или исполнителю" placeholder="Задача или исполнитель" maxlength="100"></label>
+      <button type="button" data-settings aria-controls="desk-controls" aria-expanded="false">{{ mark('filter') }}Фильтры <span></span></button>
+    </div>
+    <div id="desk-controls" hidden>
+      <label>Этап<select data-stage-scope aria-label="Область поиска задач">
+        <option value="all">Весь проект</option><option value="stage">Этап {{ stage }} · {{ names[stage-1] }}</option>
+        <option value="free">Без этапа</option>
+      </select></label>
+      <label>Исполнитель<select data-assignee><option value="">Все участники</option><option value="0">Без исполнителя</option>
+        {% for m in members %}<option value="{{ m.id }}">{{ m.username }}</option>{% endfor %}
+      </select></label>
+      <label>Срок<select data-when><option value="">Все сроки</option><option value="today">Сегодня</option>
+        <option value="week">Ближайшие 7 дней</option><option value="unset">Без срока</option></select></label>
+      <label>Приоритет<select data-priority><option value="">Все приоритеты</option>
+        {% for key,value in priorities.items() %}<option value="{{ key }}">{{ value }}</option>{% endfor %}
+      </select></label>
+      <label>Порядок<select data-sort><option value="">Сначала по сроку</option><option value="priority">По приоритету</option>
+        <option value="new">Сначала новые</option></select></label>
+    </div>
+    <div class="desk-slices" role="group" aria-label="Фильтр задач">
+      {% for key,label in filters %}<button type="button" data-task-filter="{{ key }}" aria-pressed="{{ 'true' if key=='all' else 'false' }}">{{ label }} <span></span></button>{% endfor %}
+    </div>
+    <div class="desk-active">
+      {% for key in ['scope','assignee','when','priority','sort'] %}
+        <button type="button" data-clear="{{ key }}" {% if key=='assignee' %}data-person-filter{% endif %} hidden><span></span>{{ mark('close') }}</button>
+      {% endfor %}
+    </div>
+  </div>
+  <div data-task-message class="desk-notice" hidden>
+    <span role="status" aria-live="polite"></span><button type="button" data-task-undo hidden>Отменить</button>
+    <a data-detail data-saved-task hidden>Открыть задачу</a>
+    <button type="button" data-task-refresh hidden>Обновить задачи</button>
+  </div>
+  <div class="desk-empty" data-scope-empty hidden><h3>Подходящих задач нет</h3>
+    <button type="button" data-clear-tasks>Сбросить фильтры</button></div>
+  <div class="desk-task-list" data-list hidden>
+    <div class="desk-columns" aria-hidden="true"><span>Задача</span><span>Исполнитель</span><span>Срок</span><span>Статус</span></div>
+    <div data-rows></div>
+  </div>
+  <div class="desk-mobile-lanes" role="group" aria-label="Столбец доски" hidden>
+    {% for key,label in statuses.items() %}<button type="button" data-mobile-lane="{{ key }}">{{ 'К работе' if key=='todo' else label }} <span></span></button>{% endfor %}
+  </div>
+  <div class="desk-lanes" data-lanes hidden>
+    {% for key,label in statuses.items() %}
+    <section class="desk-lane" data-lane="{{ key }}">
+      <h3>{{ label }} <span></span></h3>
+      <div data-rows></div><p>Задач пока нет</p>
+    </section>
+    {% endfor %}
+  </div>
+  <dialog class="desk-drawer" id="drawer-task-create" aria-labelledby="desk-task-heading">
+    <header><h2 id="desk-task-heading"></h2>
+      <button type="button" data-close-task aria-label="Закрыть задачу">{{ mark('close') }}</button></header>
+    <div data-task-body>
+      <p class="desk-dialog-error" role="alert" hidden></p>
+      <section data-task-info hidden>
+        <p data-summary></p>
+        <p data-description></p>
+        <dl><dt>Исполнитель</dt><dd data-task-person></dd><dt>Срок</dt><dd data-task-due></dd><dt>Приоритет</dt><dd data-task-priority></dd></dl>
+        <div data-reports></div>
+        <div class="desk-actions">
+          {% if owner %}<button type="button" data-edit-task>Редактировать</button>{% endif %}
+          <a data-task-source>Обсуждение и отчёты {{ mark('arrow') }}</a>
+        </div>
+      </section>
+      {% if owner %}
+      <form method="post" class="desk-task-form" hidden>
+        <input type="hidden" name="csrf_token" value="{{ token }}"><input type="hidden" name="task_version">
+        <label>Название задачи<input name="title" maxlength="160" required autocomplete="off"></label>
+        <label>Описание<textarea name="description" rows="4" maxlength="3000"></textarea></label>
+        <div><label>Исполнитель<select name="assignee_id">
+          <option value="">Не назначать</option>{% for m in members %}<option value="{{ m.id }}">{{ m.username }}</option>{% endfor %}
+        </select></label>
+        <label>Срок<input type="date" name="deadline"></label>
+        <label>Этап<select name="stage_number"><option value="">Без этапа</option>
+          {% for name in names %}<option value="{{ loop.index }}">{{ loop.index }} · {{ name }}</option>{% endfor %}
+        </select></label>
+        <label>Приоритет<select name="priority">{% for key,value in priorities.items() %}<option value="{{ key }}">{{ value }}</option>{% endfor %}</select></label></div>
+        <div class="desk-actions"><button type="submit">Добавить</button><button type="button" data-cancel-task>Отмена</button></div>
+      </form>
+      {% endif %}
+    </div>
+  </dialog>
+  <template data-task-card>
+    <article class="desk-task">
+      <div class="desk-subject"><a data-detail draggable="false"><strong></strong></a><small><span></span><em></em></small></div>
+      <span class="desk-assignee"><b aria-hidden="true"></b><span></span></span>
+      <span class="desk-date">{{ mark('calendar') }}<span></span></span>
+      <div class="desk-state"><i></i><span></span>{{ mark('chevron') }}
+        <select>{% for key,label in statuses.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+      </div>
+    </article>
+  </template>
+  <div class="desk-task-footer" hidden><span data-task-count role="status"></span>
+    <a href="/project/{{ pid }}#task-board">Все задачи и обсуждения {{ mark('arrow') }}</a>
+  </div>
+</div>

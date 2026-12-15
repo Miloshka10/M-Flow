@@ -9,6 +9,91 @@ class TaskBoardCases:
         with closing(self.module.get_db()) as conn:
             return dict(conn.execute('SELECT * FROM tasks WHERE id=?', (task_id,)).fetchone())
 
+    def test_studio_task_details_and_large_list_only_for_current_team(self):
+        self.sign_in(3)
+        url = '/next/project/2/task-index'
+        with closing(self.module.get_db()) as conn:
+            conn.executemany("""INSERT INTO tasks(project_id,title,status,description,stage_number,assignee_id)
+                            VALUES(2,?,'todo','Подробности для команды',1,3)""",
+                             [(f'Работа {i}',) for i in range(90)])
+            conn.commit()
+        page = self.client.get('/next/project/2').text
+        self.assertNotIn('Работа 85', page)
+        self.assertNotIn('Подробности для команды', page)
+        self.assertIn('Мои задачи <small>90</small>', page)
+        result = self.client.get(url)
+        self.assertEqual(len(result.json['tasks']), 91)
+        self.assertIn('no-store', result.headers['Cache-Control'])
+        self.assertNotIn('Подробности', result.text)
+        self.assertTrue(all(t['editable'] for t in result.json['tasks']))
+        path = url + '/' + result.json['tasks'][-1]['id']
+        self.assertEqual(self.client.get(path).json['description'], 'Подробности для команды')
+        self.assertEqual(self.client.get(url + '/1').status_code, 404)
+        self.sign_in(1)
+        self.assertFalse(any(t['editable'] for t in self.client.get(url).json['tasks']))
+        self.assertEqual(self.client.get(path).json['version'], '')
+        with closing(self.module.get_db()) as db:
+            db.execute('DELETE FROM project_members WHERE project_id=2 AND user_id=1')
+            db.commit()
+        for address in (url, path):
+            response = self.client.get(address)
+            self.assertIn(response.status_code, (403,404))
+            self.assertNotIn('Работа 85', response.text)
+            self.assertNotIn('Подробности', response.text)
+            self.assertIn('no-store', response.headers['Cache-Control'])
+
+    def test_studio_compact_move_requires_expected_and_does_not_read_full_board(self):
+        self.sign_in(3)
+        url = '/project/1/status'
+        data = dict(task_id=1, status='done', response='task')
+        self.assertEqual(self.post(url, json=data).status_code, 400)
+        data['expected'] = 'todo'
+        self.assertEqual(self.client.post(url, json=data).status_code, 400)
+        with patch.object(self.module, 'get_tasks', side_effect=AssertionError('full board reload')):
+            moved = self.post(url, json=data)
+        self.assertEqual(set(moved.json), {'success','task'})
+        self.assertEqual(moved.json['task']['status'], 'done')
+        self.assertEqual(moved.json['task']['due'], 'completed')
+        self.assertTrue(moved.json['task']['editable'])
+        self.assertEqual(self.post(url, json=data).status_code, 409)
+        self.assertEqual(self.post(url, json=dict(data, task_id=2)).status_code, 403)
+        self.sign_in(1)
+        self.assertEqual(self.post(url, json=data).status_code, 403)
+
+    def test_studio_form_and_priority_conflict_do_not_overwrite_newer_task(self):
+        self.sign_in(3)
+        headers = {'X-M-Flow-Task':'1'}
+        create = '/project/2/add'
+        form = dict(title='Версия 1',description='Условие',assignee_id='3',priority='high',stage_number='2')
+        self.assertEqual(self.client.post(create, data=form, headers=headers).status_code, 400)
+        for invalid in [dict(title=' '), dict(deadline='bad'), dict(priority='x'), dict(assignee_id='1')]:
+            self.assertEqual(self.post(create, data=dict(form, **invalid), headers=headers).status_code, 400)
+        row = self.post(create, data=form, headers=headers).json['task']
+        task = int(row['id'])
+        edit = '/project/2/edit/' + str(task)
+        url = '/next/project/2/task-index/' + str(task)
+        self.assertEqual(self.post(edit, data=form, headers=headers).status_code, 409)
+        form['task_version'] = self.client.get(url).json['version']
+        form['title'] = 'Версия 2'
+        move = dict(task_id=task, expected='todo', status='progress', response='task')
+        self.assertEqual(self.post('/project/2/status', json=move).status_code, 200)
+        saved = self.post(edit, data=form, headers=headers)
+        self.assertEqual(saved.json['task']['status'],'progress')
+        self.assertEqual(self.post(edit,data=dict(form,title='Старое'),headers=headers).status_code,409)
+        form['task_version'] = self.client.get(url).json['version']
+        priority = dict(task_id=task,priority='low',expected='high')
+        self.assertEqual(self.post('/project/2/priority',json=priority).status_code,200)
+        self.assertEqual(self.post('/project/2/priority',json=priority).status_code,409)
+        self.assertEqual(self.post(edit, data=form, headers=headers).status_code,409)
+        self.assertEqual(self.board_task(task)['title'],'Версия 2')
+        self.assertEqual(self.board_task(task)['priority'],'low')
+        with patch.object(self.module, 'is_project_owner', return_value=True):
+            self.sign_in(1)
+            for path,payload in [(create,form),(edit,form),('/project/2/delete/'+str(task),{})]:
+                self.assertEqual(self.post(path, data=payload, headers=headers).status_code,403)
+            self.assertEqual(self.post('/project/2/priority',json=priority).status_code,403)
+        self.assertEqual(self.board_task(task)['priority'],'low')
+
     def test_plan_update_and_undo_preserve_scope_with_no_stale_write(self):
         self.sign_in(3)
         data = dict(task_id=1, project_id=1, expected='todo', status='progress')

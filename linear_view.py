@@ -4,19 +4,20 @@ from contextlib import closing
 from html import escape
 import json
 
-from flask import get_flashed_messages, request
+from flask import get_flashed_messages, jsonify, request
+import studio_tasks
 import material_notes
 import project_criteria
 from submission_attachments import attachment_metadata
 from interface import APPEARANCE_VERSION, appearance_assets, icon, theme_button
 from navigation import page_links, paginate_projects, stage_editor_url, center_url
-from deadlines import business_today, format_timestamp, deadline_info, deadline_text, task_sort_key
+from deadlines import business_today, format_timestamp, deadline_info, deadline_text
 from design_suite import initials
 from project_stages import get_stages, stages_from_rows, stage_summary, stage_needs_revision, presentation_link, render_stages, STAGE_DESCRIPTIONS
 from work_history import event_context, recent_history, EVENTS
 
 NAMES = ('Тема', 'Работа 1', 'Работа 2', 'Работа 3', 'Документы')
-SCRIPT_VERSION = '20261214-materials'
+SCRIPT_VERSION = '20261214-board'
 SIDEBAR_PROJECTS = 6
 
 
@@ -39,6 +40,7 @@ def status_name(status):
 
 
 def document(title, body):
+    board_style = '<link rel="stylesheet" href="/static/studio-tasks.css?v=1">' if ' data-task-studio' in body else ''
     upload_script = '<link rel="stylesheet" href="/static/stage-upload.css?v=3"><script defer src="/static/stage-editor.js?v=1"></script><script defer src="/static/stage-upload.js?v=4"></script>' if ' data-stage-draft=' in body else ''
     return (f'<!doctype html><html lang="ru" data-theme="dark"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -48,7 +50,7 @@ def document(title, body):
             '<link rel="stylesheet" href="/static/flow.css?v=8">'
             '<script defer src="/static/flow.js?v=1"></script>'
             '<script defer src="/static/form-guard.js?v=20261214"></script>'
-            f'{upload_script}<link rel="stylesheet" href="/static/studio.css?v=2">'
+            f'{upload_script}<link rel="stylesheet" href="/static/studio.css?v=3">{board_style}'
             f'<script type="module" src="/static/linear-ui.js?v={SCRIPT_VERSION}"></script></head>'
             f'<body data-linear-view><a class="skip-link" href="#linear-main">Перейти к содержанию</a>{body}</body></html>')
 
@@ -127,68 +129,15 @@ def teacher_stage_tools(pid, stage, status, files):
 
 
 def student_stage_tools(pid, number, tasks, files, student_id, today):
-    stage_tasks = [task for task in tasks if task['stage_number'] == number]
-    mine = [task for task in stage_tasks if task['assignee_id'] == student_id and task['status'] != 'done']
-    mine.sort(key=lambda t: task_sort_key(t, 'deadline'))
+    mine = tasks['mine'][number]
+    count = tasks['counts'].get(number, 0)
     task_links = ''.join(
         f'<li><a href="/project/{pid}?view_stage={number}#task-{task["id"]}">{icon("clock" if task["status"] == "progress" else "tasks")}<span>{escape(task["title"])}{task_due(task, today)}</span></a></li>'
         for task in mine[:4])
-    return (f'<section class="studio-tool"><h2>Мои задачи <small>{len(mine)}</small></h2>'
+    return (f'<section class="studio-tool" data-team-preview="{number}"><h2>Мои задачи <small>{count}</small></h2>'
             + (f'<ul>{task_links}</ul>' if mine else '<p>Нет открытых задач на этом этапе.</p>')
             + f'<a class="studio-tool-link" data-stage-tasks href="?stage={number}&amp;tab=tasks&amp;scope=stage">Задачи этапа {icon("arrow")}</a></section>'
             + stage_file_links(pid, files))
-
-
-def task_panel(pid, tasks, user, selected, owner, today):
-    stage = selected + 1
-    create = (f'<a class="desk-create" data-create-task href="/project/{pid}/stages?view_stage={stage}#task-create">'
-              f'{icon("plus")} Добавить задачу</a>' if owner else '')
-    if not tasks:
-        return f'<div class="desk-empty">{icon("tasks")}<h2>Пока нет задач</h2>{create}</div>'
-    rows = []
-    statuses = {'done': 'Готово', 'progress': 'В работе', 'todo': 'К выполнению'}
-    marks = {'done': 'check', 'progress': 'clock', 'todo': 'tasks'}
-    for t in sorted(tasks, key=lambda t: (t['status'] == 'done', task_sort_key(t, 'deadline'))):
-        n = t['stage_number']
-        stage_title = f'Этап {n} · {NAMES[n-1]}' if n else 'Без этапа'
-        status = t['status']
-        due = deadline_info(t['deadline'], status, today)
-        when = due['label'] if due['state'] in ('today', 'tomorrow') else due['display_date'] or due['label']
-        name = escape(t['assignee_name'] or 'Без исполнителя')
-        avatar = escape(initials(t['assignee_name'])) if t['assignee_name'] else icon('profile')
-        urgent = '<em>Срочно</em>' if t['priority'] == 'urgent' and status != 'done' else ''
-        rows.append(f'''<a class="desk-task" data-entry-stage="{n or 0}" data-state="{status}"
-                data-assignee="{t['assignee_id'] or 0}" data-due="{due['state']}" data-mine="{int(t['assignee_id'] == user['id'])}"
-                href="/project/{pid}?view_stage={n or stage}#task-{t['id']}">
-            <div class="desk-subject"><strong>{escape(t['title'])}</strong><small>{stage_title}{urgent}</small></div>
-            <span class="desk-assignee"><b aria-hidden="true">{avatar}</b><span>{name}</span></span>
-            <span class="desk-date" title="{escape(deadline_text(due), quote=True)}">{icon("calendar")}{when}</span>
-            <span class="desk-state">{icon(marks[status])}{statuses[status]}</span>{icon("arrow")}</a>''')
-    filters = [('all', 'Все'), ('open', 'Открытые')]
-    if user['role'] == 'student':
-        filters.append(('mine', 'Мои'))
-    filters += [('overdue', 'Просрочены'), ('done', 'Готово')]
-    buttons = ''.join(f'<button type="button" data-task-filter="{key}" aria-pressed="{str(key == "all").lower()}">'
-                      f'{label} <span></span></button>' for key, label in filters)
-    return f'''<div class="desk-tasks">
-      <div class="desk-title"><h2>Задачи команды</h2>{create}</div>
-      <div class="desk-filters" hidden>
-        <div role="group" aria-label="Фильтр задач">{buttons}</div>
-        <label>{icon('search')}<input type="search" aria-label="Поиск по задаче или исполнителю" placeholder="Задача или исполнитель" maxlength="100"></label>
-        <select data-stage-scope aria-label="Область поиска задач">
-          <option value="all">Весь проект</option><option value="stage">Этап {stage} · {NAMES[selected]}</option>
-        </select>
-      </div>
-      <button class="desk-person-filter" data-person-filter hidden type="button"><span></span>{icon("close")}</button>
-      <div class="desk-task-list">
-        <div class="desk-columns" aria-hidden="true"><span>Задача</span><span>Исполнитель</span><span>Срок</span><span>Статус</span></div>
-        {''.join(rows)}
-        <div class="desk-empty" data-scope-empty hidden>Подходящих задач нет.
-          <button type="button" data-clear-tasks>Сбросить фильтры</button></div>
-      </div>
-      <div class="desk-task-footer"><span role="status" data-task-count></span>
-        <a href="/project/{pid}#task-board">Доска задач {icon('arrow')}</a></div>
-    </div>'''
 
 
 def team_panel(pid, members):
@@ -309,7 +258,7 @@ def project_page(user, projects, project, stages, tasks, history, members, token
           <details class="ln-orbit-overview"><summary>Обзор проекта · принято {accepted} из 5</summary>{orbit(model, selected, pid)}</details>
           <a class="lw-result-link" href="/project/{pid}/finish">Защита и результат {icon('arrow')}</a>
         </section>
-        <section data-tab-panel="tasks" {"hidden" if initial_tab != "tasks" else ""}>{task_panel(pid, tasks, user, selected, student and project['owner_id'] == user['id'], today)}</section>
+        <section data-tab-panel="tasks" {"hidden" if initial_tab != "tasks" else ""}>{studio_tasks.task_panel(project, tasks, user, selected, members, NAMES, token, today)}</section>
         <section data-tab-panel="history" {"hidden" if initial_tab != "history" else ""}>
           <div class="desk-title"><h2>Последние события</h2><a href="/project/{pid}/history">Вся история {icon('arrow')}</a></div>
           {scope_control if history else ''}<p data-scope-empty hidden>Нет недавних событий этапа.</p>
@@ -321,7 +270,31 @@ def project_page(user, projects, project, stages, tasks, history, members, token
 
 
 def register_linear_views(app, *, login_required, current_user, get_db, projects_for_user,
-                          project_details, tasks_for_project, members_for_project, token):
+                          project_details, members_for_project, token):
+    @app.get('/next/project/<int:project_id>/task-index/<int:task_id>')
+    @login_required
+    def studio_task_detail(project_id, task_id):
+        with closing(get_db()) as conn:
+            data = studio_tasks.detail(conn, project_id, task_id, current_user(), business_today())
+        response = jsonify(data or dict(error='Задача больше недоступна.'))
+        response.status_code = 200 if data else 404
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
+    @app.get('/next/project/<int:project_id>/task-index')
+    @login_required
+    def studio_task_index(project_id):
+        user = current_user()
+        with closing(get_db()) as conn:
+            project = project_details(project_id, connection=conn)
+            if project is None:
+                response = jsonify(error='Нет доступа к проекту.')
+                response.status_code = 403
+            else:
+                response = jsonify(tasks=studio_tasks.index(conn, user, project, business_today()))
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
     @app.get('/next')
     @login_required
     def linear_home():
@@ -397,7 +370,7 @@ def register_linear_views(app, *, login_required, current_user, get_db, projects
             members = members_for_project(project_id, connection=conn)
             recent = projects_for_user(connection=conn, limit=SIDEBAR_PROJECTS)
             projects = [project, *(p for p in recent if p['id'] != project_id)][:SIDEBAR_PROJECTS]
-            tasks = tasks_for_project(project_id, connection=conn)
+            tasks = studio_tasks.editor_tasks(conn, project, user)
         try:
             selected = int(request.args.get('stage', current['number'] if current else 5))-1
         except (ValueError, TypeError):
