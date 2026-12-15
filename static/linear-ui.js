@@ -2,7 +2,7 @@ import { createOrbitScene, observeOrbitAppearance } from './linear-orbit.js?v=20
 
 const statusName = s => ({done:'Этап принят',review:'На проверке',returned:'На доработке',progress:'В работе',locked:'Пока закрыт'}[s]);
 const figure = document.querySelector('[data-orbit]');
-let scene, stages, initialStage, currentStage, currentTab;
+let scene, stages, initialStage, currentStage, currentTab, taskModule;
 const validTabs = ['result', 'tasks', 'history'];
 
 function availableStage(index) {
@@ -47,12 +47,11 @@ function selectTab(name, navigate = true) {
     link.href = url.pathname + url.search;
   });
   if (navigate) rememberSelection('tab', name);
+  if (name === 'tasks') showTasks();
 }
 
 function restoreView() {
   const params = new URL(location.href).searchParams;
-  const taskScope = document.querySelector('[data-tab-panel="tasks"] [data-stage-scope]');
-  if (taskScope) taskScope.value = params.get('scope') === 'stage' ? 'stage' : 'all';
   const value = params.get('stage');
   const index = /^[1-5]$/.test(value) ? Number(value) - 1 : initialStage;
   selectStage(availableStage(index) ? index : initialStage, false);
@@ -92,7 +91,6 @@ if(figure){
   });
   document.querySelectorAll('[data-stage-link]').forEach(el=>el.addEventListener('click',e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();selectStage(Number(el.dataset.stageLink));}));
   document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();selectTab(el.dataset.tab);}));
-  setupTaskList(document.querySelector('[data-tab-panel="tasks"]'));
   addEventListener('popstate', restoreView);
   restoreView();
   // Keep native back/forward caching usable; only dispose when the document is discarded.
@@ -127,99 +125,26 @@ if (focusButton) {
   });
 }
 
-// Scope, search and status are intersected. Counts describe the current scope and query.
-function setupTaskList(panel) {
-  const toolbar = panel.querySelector('.desk-filters');
-  if (!toolbar) return;
-  const search = toolbar.querySelector('input');
-  const scope = toolbar.querySelector('select');
-  const person = panel.querySelector('[data-person-filter]');
-  const empty = panel.querySelector('[data-scope-empty]');
-  const total = panel.querySelector('[data-task-count]');
-  const buttons = [...toolbar.querySelectorAll('button')];
-  const tasks = [...panel.querySelectorAll('.desk-task')].map(row => ({
-    row,
-    text: [row.querySelector('strong'), row.querySelector('.desk-assignee span')]
-      .map(el => el.textContent.toLowerCase()).join(' '),
-    assignee: row.dataset.assignee,
-    stage: Number(row.dataset.entryStage),
-    open: row.dataset.state !== 'done',
-    done: row.dataset.state === 'done',
-    mine: row.dataset.mine === '1',
-    overdue: row.dataset.due === 'overdue',
-  }));
-  function filter() {
-    const term = search.value.trim().toLowerCase();
-    const assignee = new URL(location.href).searchParams.get('assignee');
-    const chosen = assignee && tasks.find(task => task.assignee === assignee);
-    person.hidden = !chosen;
-    if (chosen) {
-      const name = chosen.row.querySelector('.desk-assignee span').textContent;
-      person.querySelector('span').textContent = name;
-      person.setAttribute('aria-label', 'Снять фильтр по исполнителю, ' + name);
-    }
-    const counts = {all: 0, open: 0, done: 0, overdue: 0, mine: 0};
-    const active = toolbar.querySelector('[aria-pressed=true]').dataset.taskFilter;
-    for (const task of tasks) {
-      const match = (!chosen || task.assignee === assignee) &&
-        (scope.value === 'all' || task.stage === currentStage + 1) && task.text.includes(term);
-      task.row.hidden = !match || (active !== 'all' && !task[active]);
-      if (!match) continue;
-      counts.all++;
-      counts[task.done ? 'done' : 'open']++;
-      if (task.overdue) counts.overdue++;
-      if (task.mine) counts.mine++;
-    }
-    for (const button of buttons) button.querySelector('span').textContent = counts[button.dataset.taskFilter];
-    total.textContent = 'Показано ' + counts[active] + ' из ' + tasks.length;
-    empty.hidden = counts[active] > 0;
-  }
-  function choose(button) {
-    for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
-    filter();
-  }
-  for (const button of buttons) button.addEventListener('click', () => choose(button));
-  search.addEventListener('input', filter);
-  panel.addEventListener('scope-change', filter);
-  function reset() {
-    search.value = '';
-    choose(buttons[0]);
-  }
-  function clearPerson() {
-    const url = new URL(location.href);
-    url.searchParams.delete('assignee');
-    history.replaceState(null, '', url);
-  }
-  person.addEventListener('click', () => {
-    clearPerson();
-    filter();
-    search.focus();
+// Load the task renderer only when the team opens its board.
+function showTasks() {
+  const panel = document.querySelector('[data-tab-panel="tasks"]');
+  taskModule ??= import('./studio-tasks.js?v=1').then(({setupTaskList}) =>
+    setupTaskList(panel, () => currentStage + 1, stages)
+  ).catch(() => {
+    taskModule = null;
+    panel.querySelector('.desk-fallback').hidden = false;
+    return null;
   });
-  empty.querySelector('button').addEventListener('click', () => {
-    clearPerson();
-    scope.value = 'all';
-    saveScope();
-    reset();
-    search.focus();
+  taskModule.then(restore => { if (currentTab === 'tasks') restore?.(); });
+}
+for (const link of document.querySelectorAll('[data-stage-tasks]')) {
+  link.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    history.pushState(null, '', link.href);
+    restoreView();
+    document.querySelector('[data-tab=tasks]').focus();
   });
-  function saveScope() {
-    const url = new URL(location.href);
-    if (scope.value === 'stage') url.searchParams.set('scope', 'stage');
-    else url.searchParams.delete('scope');
-    history.replaceState(null, '', url);
-  }
-  scope.addEventListener('change', saveScope);
-  for (const link of document.querySelectorAll('[data-stage-tasks]')) {
-    link.addEventListener('click', event => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      history.pushState(null, '', link.href);
-      restoreView();
-      reset();
-      search.focus();
-    });
-  }
-  toolbar.hidden = false;
 }
 
 function updateStageScopes(index) {
@@ -233,7 +158,7 @@ function updateStageScopes(index) {
     const panel = select.closest('[data-tab-panel]');
     select.querySelector('[value=stage]').textContent = 'Этап ' + (index + 1) + ' · ' + stages[index].name;
     if (panel.dataset.tabPanel === 'tasks') {
-      panel.dispatchEvent(new Event('scope-change'));
+      if (currentTab === 'tasks') panel.dispatchEvent(new Event('scope-change'));
       return;
     }
     const entries = [...panel.querySelectorAll('[data-entry-stage]')];
@@ -247,7 +172,7 @@ function updateStageScopes(index) {
 document.querySelectorAll('[data-stage-scope]').forEach(select => {
   const label = select.closest('label');
   if (label) label.hidden = false;
-  select.addEventListener('change', () => updateStageScopes(currentStage));
+  if (!select.closest('[data-task-studio]')) select.addEventListener('change', () => updateStageScopes(currentStage));
 });
 
 for (const field of document.querySelectorAll('[data-stage-draft] textarea[name=result]')) {

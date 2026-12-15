@@ -12,7 +12,7 @@ function updateKanbanCounts() {
     }
   });
 }
-async function saveTask(card, endpoint, value) {
+async function saveTask(card, endpoint, value, expected) {
   if (card.dataset.saving === '1') throw new Error('Дождитесь сохранения задачи.');
   card.dataset.saving = '1';
   const message = document.querySelector('#board-status');
@@ -23,7 +23,7 @@ async function saveTask(card, endpoint, value) {
     const response = await fetch((document.querySelector('#task-board')?.dataset.projectUrl || window.location.pathname) + '/' + endpoint, {
       method: 'POST', headers: {'Content-Type': 'application/json',
         'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || ''},
-      body: JSON.stringify({task_id: Number(card.dataset.taskId), [endpoint]: value})
+      body: JSON.stringify({task_id: Number(card.dataset.taskId), [endpoint]: value, expected})
     });
     if (response.redirected || response.status === 401) throw new Error('Сессия завершена. Войдите в аккаунт заново.');
     let result;
@@ -65,7 +65,7 @@ async function moveTask(card, target) {
     const previous = card.dataset.taskState;
     if (previous === target) return;
     try {
-      await saveTask(card, 'status', target);
+      await saveTask(card, 'status', target, previous);
       location.reload();
     } catch (error) {
       card.querySelectorAll('.task-status-select').forEach(control => control.value = previous);
@@ -78,7 +78,7 @@ async function moveTask(card, target) {
   const select = card.querySelector('.task-status-select');
   if (previous === target) return;
   try {
-    const result = await saveTask(card, 'status', target);
+    const result = await saveTask(card, 'status', target, previous);
     if (needsBoardRefresh()) { location.reload(); return; }
     window.beforeBoardTaskMove?.(card);
     document.querySelector('.kanban-column[data-status="' + target + '"] .kanban-cards').appendChild(card);
@@ -137,7 +137,7 @@ async function changePriority(select) {
   const card = select.closest('.task-card');
   const next = select.value;
   try {
-    await saveTask(card, 'priority', next);
+    await saveTask(card, 'priority', next, previous);
     if (needsBoardRefresh()) { location.reload(); return; }
     window.beforeBoardTaskMove?.(card);
     select.dataset.savedValue = next;

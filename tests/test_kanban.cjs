@@ -41,6 +41,7 @@ function setup(response) {
     task_deadline: {text: 'Завершено · 11.10.2026', css: ''}, deadline_tasks: [], students: [{id: 3, done: 1, total: 1}]})});
   await success.context.moveTask(success.card, 'done');
   assert.equal(success.column.dataset.status, 'done');
+  assert.equal(JSON.parse(success.requests[0].options.body).expected, 'todo');
   assert.equal(success.elements['[data-project-progress]'].textContent, '50%');
   assert.equal(success.elements['[data-workspace-task-summary]'].textContent, '1 из 2 · просрочено 0');
   assert.equal(success.elements['[data-task-deadline]'].textContent, 'Нет незавершённых задач со сроком');
